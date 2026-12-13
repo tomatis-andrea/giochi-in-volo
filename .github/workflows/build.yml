@@ -66,6 +66,8 @@ jobs:
           shot 8-calcio-attesa '{"gameId":"r0","rev":5,"kind":"soccer","players":["Andrea","Luca"],"moves":[]}'
           shot 9-calcio '{"gameId":"r1","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}'
           shot 10-arena '{"gameId":"r2","rev":5,"kind":"arena","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}'
+          shot 17-serpentoni '{"gameId":"s1","rev":5,"kind":"snake","players":["Andrea","Luca"],"moves":["start"]}'
+          shot 18-serpentoni-attesa '{"gameId":"s0","rev":5,"kind":"snake","players":["Andrea"],"moves":[]}'
           shot 11-scie '{"gameId":"r3","rev":5,"kind":"trails","players":["Andrea","Luca","Marco"],"moves":["start"]}'
           xcrun simctl ui "$SIM" appearance dark
           shot 12-arena-scuro '{"gameId":"r4","rev":5,"kind":"arena","players":["Andrea","Luca","Marco"],"moves":["start"]}' 

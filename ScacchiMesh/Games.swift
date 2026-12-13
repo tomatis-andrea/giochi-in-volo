@@ -4,11 +4,11 @@ import Foundation
 // e ogni telefono ricostruisce lo stato rigiocandole. Così basta sincronizzare l'elenco.
 
 enum GameKind: String, Codable, CaseIterable, Identifiable {
-    case chess, connect4, checkers, dots, yacht, soccer, arena, trails
+    case chess, connect4, checkers, dots, yacht, soccer, arena, trails, snake
 
     var id: String { rawValue }
 
-    var isRealtime: Bool { self == .soccer || self == .arena || self == .trails }
+    var isRealtime: Bool { self == .soccer || self == .arena || self == .trails || self == .snake }
 
     var title: String {
         switch self {
@@ -20,6 +20,7 @@ enum GameKind: String, Codable, CaseIterable, Identifiable {
         case .soccer: return "Turbo Calcio"
         case .arena: return "Rissa in Arena"
         case .trails: return "Scie di luce"
+        case .snake: return "Serpentoni"
         }
     }
 
@@ -33,10 +34,11 @@ enum GameKind: String, Codable, CaseIterable, Identifiable {
         case .soccer: return "car.fill"
         case .arena: return "bolt.shield.fill"
         case .trails: return "scribble.variable"
+        case .snake: return "lizard.fill"
         }
     }
 
-    var minPlayers: Int { 2 }
+    var minPlayers: Int { self == .snake ? 1 : 2 }   // ai Serpentoni si gioca anche da soli contro il computer
 
     var maxPlayers: Int {
         switch self {
@@ -44,6 +46,7 @@ enum GameKind: String, Codable, CaseIterable, Identifiable {
         case .dots: return 4
         case .yacht: return 6
         case .soccer, .arena, .trails: return 4
+        case .snake: return 6
         }
     }
 
@@ -60,6 +63,7 @@ enum GameKind: String, Codable, CaseIterable, Identifiable {
         case .yacht: return "Fino a 3 tiri per turno: tocca i dadi da tenere, poi scegli una casella del punteggio. Bonus di 35 punti con almeno 63 nelle caselle da 1 a 6."
         case .soccer: return "Macchine e un pallone gigante. Col joystick guidi (la macchina va dove punti), tieni premuto «Turbo» per accelerare. In 2 è 1 contro 1, in 4 è 2 contro 2 (Blu contro Arancio). Partita da 2 minuti; in parità, golden gol."
         case .arena: return "Tutti contro tutti. Joystick per muoverti, «Attacca» spara verso il nemico più vicino (3 colpi che si ricaricano). Colpendo carichi il «Super»: una raffica in tutte le direzioni. Nasconditi dietro i muri. Vince chi fa 10 KO o ne ha di più dopo 2 minuti."
+        case .snake: return "Guidi il tuo serpente col joystick: va dove punti. Mangia le palline luminose per allungarti. Se la tua testa tocca il corpo di un altro sei fuori e diventi cibo; occhio anche al bordo. Tieni premuto «Turbo» per scattare (costa un po' di lunghezza). Rinasci dopo 3 secondi. I serpenti del computer riempiono l'arena. Vince chi arriva più lungo in 3 minuti."
         case .trails: return "Ognuno lascia una scia di luce. Col joystick giri (su, giù, destra, sinistra). Chi tocca una scia o il bordo è fuori; l'ultimo rimasto vince il round. Vince chi arriva a 3 round."
         }
     }
@@ -422,7 +426,7 @@ enum Snapshot {
             var g = DiceGame(players: count, seed: seed)
             for m in moves { guard g.apply(m) else { return nil } }
             return .dice(g)
-        case .soccer, .arena, .trails:
+        case .soccer, .arena, .trails, .snake:
             // Mosse possibili: nessuna (in attesa), ["start"] (in corso), ["start", "end:<risultato>"]
             if moves.isEmpty { return .realtime(started: false, result: nil) }
             if moves == ["start"] { return .realtime(started: true, result: nil) }

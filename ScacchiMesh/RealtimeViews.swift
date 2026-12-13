@@ -72,6 +72,8 @@ struct RealtimeMatchView: View {
         case .trails:
             TrailsField(frame: decodeFrame(TrailsFrame.self, feed.frame), prev: decodeFrame(TrailsFrame.self, feed.prev),
                         prevAt: feed.prevAt, lastAt: feed.lastAt, mySeat: mesh.mySeat, names: mesh.state.players)
+        case .snake:
+            SnakeField(feed: feed, mySeat: mesh.mySeat, names: mesh.state.players)
         default:
             EmptyView()
         }
@@ -82,7 +84,7 @@ struct RealtimeMatchView: View {
             Joystick(value: $stick)
             Spacer()
             switch mesh.state.kind {
-            case .soccer:
+            case .soccer, .snake:
                 HoldButton(title: "Turbo", systemImage: "flame.fill", color: .orange, pressed: $buttonB)
             case .arena:
                 HStack(alignment: .bottom, spacing: 10) {

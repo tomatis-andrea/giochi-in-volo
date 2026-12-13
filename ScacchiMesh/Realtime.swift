@@ -31,6 +31,7 @@ func makeEngine(_ kind: GameKind, players: Int, seed: UInt64) -> RealtimeEngine?
     case .soccer: return SoccerEngine(players: players)
     case .arena: return ArenaEngine(players: players, seed: seed)
     case .trails: return TrailsEngine(players: players)
+    case .snake: return SnakeEngine(players: players, seed: seed)
     default: return nil
     }
 }

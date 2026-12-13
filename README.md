@@ -3,7 +3,7 @@
 App per iPhone per giocare e chattare con gli amici **senza internet** (in aereo, in modalità aereo con Wi‑Fi e Bluetooth accesi): i telefoni vicini si collegano tra loro e si passano mosse, partite e messaggi.
 
 - **Giochi a turni:** scacchi, quattro in fila, dama, punti e quadratini, dadi.
-- **Giochi in tempo reale:** Turbo Calcio, Rissa in Arena, Scie di luce.
+- **Giochi in tempo reale:** Turbo Calcio, Rissa in Arena, Scie di luce, Serpentoni (anche da soli, contro i serpenti del computer).
 - **Chat:** gruppi, foto, messaggi vocali, inviti a giocare; i messaggi arrivano anche con l'app in background (Bluetooth).
 
 ## Installare
