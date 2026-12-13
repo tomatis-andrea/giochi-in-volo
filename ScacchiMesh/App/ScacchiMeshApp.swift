@@ -8,6 +8,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         _ = AppModel.shared
         return true
     }
+
+    func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
+        Orientation.allowed
+    }
 }
 
 @main
@@ -21,7 +25,9 @@ struct ScacchiMeshApp: App {
     var body: some Scene {
         WindowGroup {
             Group {
-                if name.isEmpty || model.mesh == nil || model.chat == nil {
+                if UserDefaults.standard.bool(forKey: "giochi.spike") {
+                    RenderSpike()
+                } else if name.isEmpty || model.mesh == nil || model.chat == nil {
                     SetupView(name: $name, room: $room)
                 } else if let mesh = model.mesh, let chat = model.chat {
                     RootView(model: model, mesh: mesh, chat: chat, onChangeName: { name = "" })

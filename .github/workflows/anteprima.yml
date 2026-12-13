@@ -1,0 +1,42 @@
+name: Anteprima
+# Build veloce per guardare la grafica: solo simulatore, screenshot e video (niente test, niente IPA).
+on:
+  push:
+    branches: [anteprima]
+  workflow_dispatch:
+jobs:
+  anteprima:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+      - name: Genera il progetto
+        run: |
+          brew install xcodegen || true
+          xcodegen generate
+      - name: Scegli il simulatore
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          echo "SIM=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID" || true
+      - name: Build per il simulatore
+        run: |
+          set -o pipefail
+          xcodebuild build -project ScacchiMesh.xcodeproj -scheme ScacchiMesh -destination "id=$SIM" \
+            -derivedDataPath sim CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Screenshot e video
+        run: bash scripts/anteprima.sh "$SIM"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: anteprima
+          path: |
+            anteprima
+            build.log

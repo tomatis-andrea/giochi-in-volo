@@ -19,7 +19,9 @@ targets:
       properties:
         CFBundleDisplayName: Giochi in volo
         UILaunchScreen: {}
-        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeRight, UIInterfaceOrientationLandscapeLeft]
+        CADisableMinimumFrameDurationOnPhone: true
+        UIRequiresFullScreen: true
         NSLocalNetworkUsageDescription: Serve per giocare e chattare con gli amici vicini, anche senza internet.
         NSBluetoothAlwaysUsageDescription: Serve per ricevere i messaggi degli amici vicini anche con l'app chiusa in background.
         NSMicrophoneUsageDescription: Serve per registrare i messaggi vocali.
