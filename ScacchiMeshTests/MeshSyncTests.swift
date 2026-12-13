@@ -4,14 +4,6 @@ import XCTest
 // Due telefoni simulati nello stesso processo: si trovano con Multipeer
 // e si scambiano davvero la partita attraverso la rete del simulatore.
 final class MeshSyncTests: XCTestCase {
-    private func waitUntil(_ timeout: TimeInterval, _ what: String, _ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        }
-        XCTAssertTrue(condition(), "Scaduto il tempo: \(what)")
-    }
-
     // Ogni canale da solo deve bastare; e anche i due insieme.
     func testSyncMultipeerOnly() { twoPhonesSync([.multipeer]) }
     func testSyncNetworkOnly() { twoPhonesSync([.network]) }

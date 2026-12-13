@@ -1,8 +1,5 @@
 import SwiftUI
 
-let boardLight = Color(red: 0.93, green: 0.87, blue: 0.75)
-let boardDark = Color(red: 0.55, green: 0.42, blue: 0.30)
-
 struct ChessBoardView: View {
     let position: Position
     let lastMove: String?
@@ -55,10 +52,10 @@ struct ChessBoardView: View {
     private func square(_ sq: Int, size: CGFloat, isTarget: Bool, isLast: Bool, isCheck: Bool, showFile: Bool, showRank: Bool) -> some View {
         let light = (Board.file(sq) + Board.rank(sq)) % 2 == 1
         let piece = position.board[sq]
-        let labelColor = light ? boardDark : boardLight
+        let labelColor = light ? Palette.boardDark : Palette.boardLight
 
         return ZStack {
-            light ? boardLight : boardDark
+            light ? Palette.boardLight : Palette.boardDark
             if isLast { Color.yellow.opacity(0.35) }
             if selected == sq { Color.blue.opacity(0.35) }
             if isCheck { Color.red.opacity(0.5) }

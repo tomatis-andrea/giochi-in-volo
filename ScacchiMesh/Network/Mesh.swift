@@ -2,60 +2,12 @@ import Foundation
 import MultipeerConnectivity
 import UIKit
 
-// Stato della partita condiviso tra tutti i telefoni.
-// Ogni modifica aumenta `rev`; vince sempre lo stato con `rev` più alto,
-// e chi riceve uno stato più nuovo lo ritrasmette (così passa da un telefono all'altro).
-struct GameState: Codable, Equatable {
-    var gameId: String = UUID().uuidString
-    var rev: Int = 0
-    var kind: GameKind = .chess
-    var players: [String] = []     // in ordine di turno (negli scacchi il primo ha il bianco)
-    var moves: [String] = []
-
-    // Spareggio deterministico se due stati hanno lo stesso rev.
-    var tieKey: String {
-        [gameId, kind.rawValue, players.joined(separator: ","), moves.joined(separator: ",")].joined(separator: "|")
-    }
-
-    var snapshot: Snapshot? {
-        Snapshot.build(kind: kind, players: players.count, seed: stableSeed(gameId), moves: moves)
-    }
-
-    func isNewer(than other: GameState) -> Bool {
-        if rev != other.rev { return rev > other.rev }
-        return tieKey > other.tieKey
-    }
-}
-
 // Busta dei messaggi Multipeer: stato della partita oppure pacchetto in tempo reale.
 struct Packet: Codable {
     var state: GameState?
     var rt: RTPacket?
     var chat: ChatPacket? = nil
     var room: String? = nil     // serve sul Bluetooth, dove non c'è il filtro per stanza
-}
-
-// Scene dei giochi in tempo reale: oggetto separato, così 30 aggiornamenti al secondo
-// ridisegnano solo il campo di gioco e non tutta la schermata.
-final class RTFeed: ObservableObject {
-    @Published private(set) var frame: Data? = nil
-    private(set) var lastAt = Date.distantPast
-    // Scena precedente: lo schermo disegna il movimento tra le due a 60-120 immagini al secondo,
-    // anche se dalla rete ne arrivano 30.
-    private(set) var prev: Data? = nil
-    private(set) var prevAt = Date.distantPast
-
-    func push(_ data: Data) {
-        prev = frame
-        prevAt = lastAt
-        lastAt = Date()
-        frame = data
-    }
-
-    func reset() {
-        prev = nil
-        frame = nil
-    }
 }
 
 final class Mesh: NSObject, ObservableObject {

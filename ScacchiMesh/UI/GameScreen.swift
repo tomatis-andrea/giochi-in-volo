@@ -1,10 +1,5 @@
 import SwiftUI
 
-// Colori dei giocatori, nell'ordine dei posti.
-let playerColors: [Color] = [.blue, .red, .green, .orange, .purple, .pink]
-
-func playerColor(_ i: Int) -> Color { playerColors[i % playerColors.count] }
-
 struct GameScreen: View {
     @ObservedObject var mesh: Mesh
     var onChangeName: () -> Void
@@ -168,14 +163,14 @@ struct GameScreen: View {
     private func seatRow(_ i: Int, _ p: String, isCurrent: Bool) -> some View {
         let away = p != mesh.myName && !mesh.connected.contains(p)
         return HStack(spacing: 8) {
-            Circle().fill(playerColor(i)).frame(width: 14, height: 14)
+            Circle().fill(Palette.player(i)).frame(width: 14, height: 14)
             if mesh.state.kind == .chess {
                 Text(i == 0 ? "♔" : "♚")
             }
             Text(p == mesh.myName ? "\(p) (tu)" : p)
                 .font(isCurrent ? .headline : .body)
             if isCurrent {
-                Image(systemName: "arrowtriangle.left.fill").font(.caption).foregroundStyle(playerColor(i))
+                Image(systemName: "arrowtriangle.left.fill").font(.caption).foregroundStyle(Palette.player(i))
             }
             if away { Text("non collegato").font(.caption).foregroundStyle(.secondary) }
             Spacer()

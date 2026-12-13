@@ -119,10 +119,14 @@ final class SnakeWorldTests: XCTestCase {
         var length = 0.0
         for k in 1..<body.count { length += Double(hypot(body[k].x - body[k - 1].x, body[k].y - body[k - 1].y)) }
         XCTAssertEqual(length, SnakeC.bodyLength(w.cur[0].len), accuracy: 12)
-        // La stessa scena due volte non sposta niente
-        let before = w.prevAt
-        w.ingest(e.frameData(), now: now + 1)
-        XCTAssertEqual(w.prevAt, before)
+        // La stessa scena arrivata due volte (Multipeer e rete insieme) non sposta niente.
+        // Ogni chiamata a frameData() fa girare il cibo, quindi la scena va presa una volta sola.
+        let scene = e.frameData()
+        w.ingest(scene, now: now + 0.5)
+        let before = (w.prevAt, w.curAt)
+        w.ingest(scene, now: now + 1)
+        XCTAssertEqual(w.prevAt, before.0)
+        XCTAssertEqual(w.curAt, before.1)
     }
 
     func testOutAndBackShowEffects() {

@@ -1,6 +1,6 @@
 import Foundation
 
-// MARK: - Serpentoni
+// Serpentoni: il motore che gira sul telefono host.
 // Arena rotonda nello spazio. Ognuno guida un serpente: mangia le palline luminose per allungarsi,
 // se la testa tocca il corpo di un altro è fuori e diventa cibo. I serpenti del computer
 // riempiono l'arena, così è divertente anche in due (o da soli).
@@ -25,7 +25,7 @@ enum SnakeC {
     static func width(_ length: Double) -> Double { 18 + min(26, (max(0, length)).squareRoot() * 1.1) }
 
     static func name(_ i: Int, humans: Int, names: [String]) -> String {
-        if i < humans { return i < names.count ? names[i] : "Giocatore \(i + 1)" }
+        if i < humans { return playerName(names, i) }
         return botNames[(i - humans) % botNames.count]
     }
 
@@ -43,8 +43,6 @@ struct SnakeFrame: Codable {
     var m: String?
     var o: Bool
 }
-
-private func round1(_ v: Double) -> Double { (v * 10).rounded() / 10 }
 
 final class SnakeEngine: RealtimeEngine {
     struct Pt { var x: Double; var y: Double }
@@ -387,7 +385,7 @@ final class SnakeEngine: RealtimeEngine {
             return [round1(sn.x), round1(sn.y), (sn.angle * 100).rounded() / 100, round1(sn.length),
                     sn.alive ? 1 : 0, boosting ? 1 : 0, Double(sn.gen), Double(sn.kills), round1(sn.best)]
         }
-        return (try? JSONEncoder().encode(SnakeFrame(s: s, f: f, t: round1(time), m: msg, o: over))) ?? Data()
+        return encodeFrame(SnakeFrame(s: s, f: f, t: round1(time), m: msg, o: over))
     }
 
     func result(names: [String]) -> String {

@@ -320,3 +320,24 @@ final class ChatStore: ObservableObject {
         try data.write(to: url, options: .atomic)
     }
 }
+
+// MARK: - Come si mostrano le conversazioni
+
+extension ChatStore {
+    /// Colore dell'avatar: per le chat a due quello dell'altra persona, per i gruppi quello del gruppo.
+    func avatarKey(_ c: Conversation) -> String {
+        if c.isGroup { return c.id }
+        return c.members.keys.first { $0 != myId } ?? c.id
+    }
+
+    /// Riga di anteprima nell'elenco delle chat e nelle notifiche.
+    static func preview(_ m: ChatMessage) -> String {
+        switch m.kind {
+        case .text: return m.text ?? ""
+        case .photo: return "📷 Foto"
+        case .audio: return "🎤 Messaggio vocale" + (m.duration.map { " (\(clockText($0)))" } ?? "")
+        case .invite: return "🎮 Ti invita a giocare a \(m.game?.title ?? "un gioco")"
+        case .group: return m.text ?? ""
+        }
+    }
+}

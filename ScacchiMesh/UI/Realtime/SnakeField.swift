@@ -1,13 +1,6 @@
 import SwiftUI
 
-// Colori dei serpenti: le persone hanno il colore del loro posto, il computer gli altri.
-private let extraSnakeColors: [Color] = [.teal, .yellow, .mint, .cyan, .indigo, .brown]
-func snakeColor(_ i: Int) -> Color { i < playerColors.count ? playerColors[i] : extraSnakeColors[(i - playerColors.count) % extraSnakeColors.count] }
-
-private let foodColors: [Color] = [
-    Color(red: 1.0, green: 0.35, blue: 0.45), Color(red: 1.0, green: 0.75, blue: 0.2), Color(red: 0.4, green: 1.0, blue: 0.5),
-    Color(red: 0.35, green: 0.8, blue: 1.0), Color(red: 0.75, green: 0.5, blue: 1.0), Color(red: 1.0, green: 0.5, blue: 0.95),
-]
+// Serpentoni: il campo, disegnato dalle scene dell'host.
 
 // Copia locale del mondo, ricostruita dalle scene dell'host. Le scene portano solo le teste:
 // i corpi si ridisegnano seguendo la strada fatta dalle teste (come fa l'host).
@@ -98,7 +91,7 @@ final class SnakeWorld {
                     if d < bestD { bestD = d; who = i }
                 }
                 if who >= 0 {
-                    eaten.append(Eaten(x: Double(foodX[k]), y: Double(foodY[k]), v: foodV[k], color: k % foodColors.count, snake: who, at: now))
+                    eaten.append(Eaten(x: Double(foodX[k]), y: Double(foodY[k]), v: foodV[k], color: k % Palette.food.count, snake: who, at: now))
                 }
             }
             foodX[k] = e[1]
@@ -221,7 +214,7 @@ struct SnakeField: View {
                 }
                 Spacer(minLength: 0)
                 VStack(alignment: .trailing, spacing: 2) {
-                    Text(clock(world.time))
+                    Text(clockText(world.time, roundUp: true))
                         .font(.subheadline.weight(.heavy)).monospacedDigit()
                         .foregroundStyle(world.time < 15 ? Color.red : .white)
                         .padding(.horizontal, 8).padding(.vertical, 2)
@@ -229,7 +222,7 @@ struct SnakeField: View {
                     ForEach(Array(ranking.prefix(5).enumerated()), id: \.element) { pos, i in
                         HStack(spacing: 4) {
                             Text(pos == 0 ? "👑" : "\(pos + 1).").font(.caption2.bold()).frame(width: 18, alignment: .trailing)
-                            Circle().fill(snakeColor(i)).frame(width: 8, height: 8)
+                            Circle().fill(Palette.snake(i)).frame(width: 8, height: 8)
                             Text(i == mySeat ? "Tu" : name(i)).font(.caption2.bold()).lineLimit(1)
                             Text(cur[i].alive ? "\(Int(cur[i].len))" : "—").font(.caption2.monospacedDigit()).frame(minWidth: 26, alignment: .trailing)
                         }
@@ -276,17 +269,12 @@ struct SnakeField: View {
             for (i, s) in world.cur.enumerated() where s.alive {
                 let p = CGPoint(x: c.x + CGFloat(s.x) * k, y: c.y + CGFloat(s.y) * k)
                 let d: CGFloat = i == mySeat ? 7 : 4 + CGFloat(min(4, s.len / 100))
-                ctx.fill(Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)), with: .color(snakeColor(i)))
+                ctx.fill(Path(ellipseIn: CGRect(x: p.x - d / 2, y: p.y - d / 2, width: d, height: d)), with: .color(Palette.snake(i)))
                 if i == mySeat {
                     ctx.stroke(Path(ellipseIn: CGRect(x: p.x - d / 2 - 1.5, y: p.y - d / 2 - 1.5, width: d + 3, height: d + 3)), with: .color(.white), lineWidth: 1.5)
                 }
             }
         }
-    }
-
-    private func clock(_ t: Double) -> String {
-        let s = max(0, Int(t.rounded(.up)))
-        return String(format: "%d:%02d", s / 60, s % 60)
     }
 
     // MARK: Disegno del mondo
@@ -360,8 +348,8 @@ struct SnakeField: View {
         ctx.stroke(Path(ellipseIn: ring), with: .color(Color(red: 1, green: 0.35, blue: 0.45)), lineWidth: 3)
 
         // Palline: un tracciato per colore (veloce anche con centinaia di palline)
-        var glows = Array(repeating: Path(), count: foodColors.count)
-        var cores = Array(repeating: Path(), count: foodColors.count)
+        var glows = Array(repeating: Path(), count: Palette.food.count)
+        var cores = Array(repeating: Path(), count: Palette.food.count)
         var shine = Path()
         for k in 0..<SnakeC.foodSlots where w.foodV[k] > 0 {
             let fx = Double(w.foodX[k]), fy = Double(w.foodY[k])
@@ -369,14 +357,14 @@ struct SnakeField: View {
             let p = screen(fx, fy)
             let pul = 1 + 0.16 * CGFloat(sin(clockT * 3.2 + Double(k)))
             let r = (4.5 + CGFloat(w.foodV[k]) * 1.5) * scale * pul
-            let ci = k % foodColors.count
+            let ci = k % Palette.food.count
             glows[ci].addEllipse(in: CGRect(x: p.x - r * 2.4, y: p.y - r * 2.4, width: r * 4.8, height: r * 4.8))
             cores[ci].addEllipse(in: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2))
             shine.addEllipse(in: CGRect(x: p.x - r * 0.5, y: p.y - r * 0.6, width: r * 0.6, height: r * 0.45))
         }
-        for ci in foodColors.indices {
-            ctx.fill(glows[ci], with: .color(foodColors[ci].opacity(0.2)))
-            ctx.fill(cores[ci], with: .color(foodColors[ci]))
+        for ci in Palette.food.indices {
+            ctx.fill(glows[ci], with: .color(Palette.food[ci].opacity(0.2)))
+            ctx.fill(cores[ci], with: .color(Palette.food[ci]))
         }
         ctx.fill(shine, with: .color(.white.opacity(0.65)))
 
@@ -389,7 +377,7 @@ struct SnakeField: View {
             let p1 = screen(Double(h.p.x), Double(h.p.y))
             let p = CGPoint(x: p0.x + (p1.x - p0.x) * q * q, y: p0.y + (p1.y - p0.y) * q * q)
             let r = (4.5 + CGFloat(e.v) * 1.5) * scale * (1 - q * 0.7)
-            ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(foodColors[e.color]))
+            ctx.fill(Path(ellipseIn: CGRect(x: p.x - r, y: p.y - r, width: r * 2, height: r * 2)), with: .color(Palette.food[e.color]))
         }
 
         // Serpenti: i più corti sotto, il tuo sempre sopra
@@ -407,20 +395,10 @@ struct SnakeField: View {
         for e in w.effects {
             let age = now.timeIntervalSince(e.at)
             let p = screen(e.x, e.y)
-            let color = snakeColor(e.color)
+            let color = Palette.snake(e.color)
             if e.kind == 0 {
-                guard age < 0.8 else { continue }
-                var rng = SplitMix(state: UInt64(e.color + 1) &* 7919 &+ UInt64(e.at.timeIntervalSince1970 * 10))
-                let fade = 1 - age / 0.8
-                for n in 0..<28 {
-                    let ang = CGFloat(Double(rng.next() % 6283) / 1000)
-                    let v = CGFloat(120 + Int(rng.next() % 220)) * scale
-                    let d = v * CGFloat(age)
-                    let s = (3 + CGFloat(rng.next() % 5)) * scale + 1
-                    let q = CGPoint(x: p.x + cos(ang) * d, y: p.y + sin(ang) * d)
-                    ctx.fill(Path(ellipseIn: CGRect(x: q.x - s, y: q.y - s, width: s * 2, height: s * 2)),
-                             with: .color((n % 3 == 0 ? Color.white : color).opacity(fade)))
-                }
+                burst(ctx, at: p, age: age, life: 0.8, count: 28, speed: 340 * scale, colors: [.white, color, color],
+                      seed: UInt64(e.color + 1) &* 7919 &+ UInt64(e.at.timeIntervalSince1970 * 10), size: 11 * scale + 2, round: true)
             } else {
                 guard age < 0.6 else { continue }
                 let r = CGFloat(20 + age * 160) * scale
@@ -462,7 +440,7 @@ struct SnakeField: View {
         let s = w.cur[i]
         let pts = w.body(i, head: h.p).map { screen(Double($0.x), Double($0.y)) }
         let width = CGFloat(SnakeC.width(s.len)) * scale
-        let color = snakeColor(i)
+        let color = Palette.snake(i)
         var path = Path()
         path.move(to: pts[0])
         if pts.count > 2 {

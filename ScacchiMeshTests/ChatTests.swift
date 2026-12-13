@@ -305,14 +305,6 @@ final class BLEFrameTests: XCTestCase {
 
 // Chat vera tra due telefoni simulati, attraverso Multipeer e Network del simulatore.
 final class ChatSyncTests: XCTestCase {
-    private func waitUntil(_ timeout: TimeInterval, _ what: String, _ condition: () -> Bool) {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < deadline {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
-        }
-        XCTAssertTrue(condition(), "Scaduto il tempo: \(what)")
-    }
-
     private func phone(_ id: String, _ name: String, room: String, _ transports: Set<Mesh.Transport>) -> (Mesh, ChatStore) {
         let store = ChatStore(myId: id, myName: name, fileURL: nil)
         let mesh = Mesh(name: name, room: room, saveKey: nil, transports: transports)

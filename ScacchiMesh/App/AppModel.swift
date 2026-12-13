@@ -118,15 +118,3 @@ final class AppModel: NSObject, ObservableObject, UNUserNotificationCenterDelega
         completionHandler()
     }
 }
-
-extension ChatStore {
-    static func preview(_ m: ChatMessage) -> String {
-        switch m.kind {
-        case .text: return m.text ?? ""
-        case .photo: return "📷 Foto"
-        case .audio: return "🎤 Messaggio vocale" + (m.duration.map { String(format: " (%d:%02d)", Int($0) / 60, Int($0) % 60) } ?? "")
-        case .invite: return "🎮 Ti invita a giocare a \(m.game?.title ?? "un gioco")"
-        case .group: return m.text ?? ""
-        }
-    }
-}
