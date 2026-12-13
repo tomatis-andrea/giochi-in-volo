@@ -8,8 +8,8 @@ import Foundation
 enum SnakeC {
     static let radius = 1500.0
     static let total = 8            // serpenti nell'arena (persone + computer)
-    static let foodSlots = 450
-    static let regularFood = 260    // i primi posti sono il cibo normale, gli altri quello lasciato dai serpenti
+    static let foodSlots = 540
+    static let regularFood = 360    // i primi posti sono il cibo normale, gli altri quello lasciato dai serpenti
     static let speed = 150.0
     static let boostSpeed = 290.0
     static let turnRate = 4.2
@@ -372,8 +372,8 @@ final class SnakeEngine: RealtimeEngine {
 
     func frameData() -> Data {
         // Le palline cambiate partono per mezzo secondo di fila (qualche scena può perdersi);
-        // in più, a rotazione, 45 posti per scena: in un terzo di secondo tutti i posti sono ripassati.
-        let window = 45
+        // in più, a rotazione, un decimo dei posti per scena: in un terzo di secondo sono ripassati tutti.
+        let window = SnakeC.foodSlots / 10
         let start = (frameNo * window) % SnakeC.foodSlots
         var sent = Set<Int>()
         for k in 0..<window { sent.insert((start + k) % SnakeC.foodSlots) }
