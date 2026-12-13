@@ -1,0 +1,103 @@
+name: Build IPA
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - name: Xcode
+        run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_16*.app | sort -V | tail -1)"
+          xcodebuild -version
+      - name: Genera il progetto
+        run: |
+          brew install xcodegen || true
+          xcodegen generate
+      - name: Scegli il simulatore
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          d=json.load(sys.stdin)['devices']
+          c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          print(c[-1]['udid'])")
+          echo "SIM=$UDID" >> $GITHUB_ENV
+          xcrun simctl boot "$UDID" || true
+      - name: Test (regole, chat, sincronizzazione Multipeer e Network)
+        run: |
+          set -o pipefail
+          xcodebuild test -project ScacchiMesh.xcodeproj -scheme ScacchiMesh \
+            -destination "id=$SIM" -derivedDataPath sim CODE_SIGNING_ALLOWED=NO 2>&1 | tee test.log | grep -E "Test Case|error:|failed|passed|TEST" || true
+          grep -q "\*\* TEST SUCCEEDED \*\*" test.log
+      - name: Screenshot dal simulatore
+        if: always()
+        run: |
+          APP=$(ls -d sim/Build/Products/Debug-iphonesimulator/ScacchiMesh.app)
+          xcrun simctl install "$SIM" "$APP"
+          ID=it.scacchiinvolo.app
+          mkdir -p shots
+          xcrun simctl launch "$SIM" $ID; sleep 6
+          xcrun simctl io "$SIM" screenshot shots/0-primo-avvio.png
+          xcrun simctl terminate "$SIM" $ID || true
+          shot() {
+            HEX=$(printf '%s' "$2" | xxd -p | tr -d '\n')
+            xcrun simctl spawn "$SIM" defaults write $ID scacchi.state -data "$HEX"
+            xcrun simctl launch "$SIM" $ID -scacchi.name Andrea -scacchi.room volo -giochi.screenshot YES -giochi.tab games; sleep 6
+            xcrun simctl io "$SIM" screenshot "shots/$1.png"
+            xcrun simctl terminate "$SIM" $ID || true
+          }
+          chat() {
+            xcrun simctl launch "$SIM" $ID -scacchi.name Andrea -scacchi.room volo -giochi.demo YES $2; sleep 6
+            xcrun simctl io "$SIM" screenshot "shots/$1.png"
+            xcrun simctl terminate "$SIM" $ID || true
+          }
+          chat 13-chat-elenco ""
+          chat 14-chat-gruppo "-giochi.open demo-gruppo"
+          shot 1-scacchi '{"gameId":"d1","rev":5,"kind":"chess","players":["Andrea","Luca"],"moves":["e2e4","e7e5","g1f3","b8c6","f1c4"]}'
+          shot 2-quattro '{"gameId":"d2","rev":5,"kind":"connect4","players":["Andrea","Luca"],"moves":["3","3","2","4","4","2","5"]}'
+          shot 3-dama '{"gameId":"d3","rev":5,"kind":"checkers","players":["Andrea","Luca"],"moves":["18-27","45-36"]}'
+          shot 4-punti '{"gameId":"d4","rev":5,"kind":"dots","players":["Andrea","Luca","Marco"],"moves":["h:0:0","h:1:0","v:0:0","v:0:1","h:2:2"]}'
+          shot 5-dadi '{"gameId":"d5","rev":5,"kind":"yacht","players":["Luca","Marco","Andrea"],"moves":["r00000","s:12","r00000","s:5","r00000"]}'
+          shot 8-calcio-attesa '{"gameId":"r0","rev":5,"kind":"soccer","players":["Andrea","Luca"],"moves":[]}'
+          shot 9-calcio '{"gameId":"r1","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}'
+          shot 10-arena '{"gameId":"r2","rev":5,"kind":"arena","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}'
+          shot 11-scie '{"gameId":"r3","rev":5,"kind":"trails","players":["Andrea","Luca","Marco"],"moves":["start"]}'
+          xcrun simctl ui "$SIM" appearance dark
+          shot 12-arena-scuro '{"gameId":"r4","rev":5,"kind":"arena","players":["Andrea","Luca","Marco"],"moves":["start"]}' 
+          shot 6-dadi-scuro '{"gameId":"d6","rev":5,"kind":"yacht","players":["Luca","Andrea","Marco"],"moves":["r00000","s:12","r00000"]}'
+          chat 15-chat-gruppo-scuro "-giochi.open demo-gruppo"
+          chat 16-chat-elenco-scuro ""
+          shot 7-punti-scuro '{"gameId":"d4","rev":5,"kind":"dots","players":["Andrea","Luca","Marco"],"moves":["h:0:0","h:1:0","v:0:0","v:0:1","h:2:2"]}'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: verifica
+          path: |
+            shots
+            test.log
+      - name: Build per iPhone (non firmata, la firma la fa SideStore)
+        run: |
+          set -o pipefail
+          xcodebuild -project ScacchiMesh.xcodeproj -scheme ScacchiMesh -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath dev \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -5
+          mkdir Payload
+          cp -R dev/Build/Products/Release-iphoneos/ScacchiMesh.app Payload/
+          plutil -p Payload/ScacchiMesh.app/Info.plist | grep -E "Bonjour|_scacchi|LocalNetwork|Bluetooth|MinimumOS|bluetooth-|Microphone|Camera"
+          zip -qr ScacchiMesh.ipa Payload
+          ls -la ScacchiMesh.ipa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ipa
+          path: ScacchiMesh.ipa
+      - name: Pubblica la release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest -y --cleanup-tag || true
+          gh release create latest ScacchiMesh.ipa shots/*.png -t "Giochi in volo" -n "Giochi in volo — build $GITHUB_SHA. Installa ScacchiMesh.ipa con SideStore; le immagini sono gli screenshot dal simulatore."
