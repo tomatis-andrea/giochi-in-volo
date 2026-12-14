@@ -12,3 +12,4 @@ serie() {
 serie calcio '{"gameId":"p1","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco"],"moves":["start"]}' "14 20 26 34"
 serie arena '{"gameId":"p2","rev":5,"kind":"arena","players":["Andrea"],"moves":["start"]}' "14 20 27 36"
 serie scie '{"gameId":"p3","rev":5,"kind":"trails","players":["Andrea"],"moves":["start"]}' "14 19 24 30"
+serie serpentoni '{"gameId":"p4","rev":5,"kind":"snake","players":["Andrea"],"moves":["start"]}' "12 20"

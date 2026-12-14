@@ -233,14 +233,17 @@ final class TrailsScene: GameScene3D {
             }
         }
         guard let old = last, old.id == f.id else { return }
+        announce(old.m, f.m)
+        if let m = f.m, m != old.m, m.hasPrefix("Round") { Sound.shared.play(.pickup) }
         for i in f.r.indices where i < old.r.count {
             if old.r[i][4] > 0 && f.r[i][4] == 0 { crash(i, at: Self.pos(old.r[i][0], old.r[i][1], 0.3)) }
             if old.r[i][6] == 0 && f.r[i][6] > 0 {
+                Sound.shared.play(.boost, volume: i == seat ? 0.8 : 0.35)
                 FX.spawn(FX.burst(Self.color(i), count: 30, size: 0.25, life: 0.4, speed: 3), at: Self.pos(f.r[i][0], f.r[i][1], 0.3),
                          in: root, life: 1)
                 if i == seat { onMain { Haptics.tap() } }
             }
-            if i == seat, old.r[i][2] != f.r[i][2] || old.r[i][3] != f.r[i][3] { onMain { Haptics.tap() } }
+            if i == seat, old.r[i][2] != f.r[i][2] || old.r[i][3] != f.r[i][3] { Sound.shared.play(.zap); onMain { Haptics.tap() } }
         }
         if old.k > 0 && f.k == 0 { onMain { Haptics.thump() } }
     }
@@ -255,6 +258,7 @@ final class TrailsScene: GameScene3D {
         FX.spawn(FX.burst(c.mixed(.white, 0.6), count: 80, size: 0.6, life: 0.5, speed: 6), at: p, in: root)
         FX.flash(c, at: p + SCNVector3(0, 1.5, 0), in: root, intensity: 3000, range: 10)
         shake(0.2)
+        Sound.shared.play(.crash, volume: i == seat ? 1 : 0.6)
         if i == seat { onMain { Haptics.thump() } }
         // La scia di chi è fuori si spegne un po'
         if i < trails.count {

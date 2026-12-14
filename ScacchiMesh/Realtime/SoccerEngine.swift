@@ -7,8 +7,8 @@ import Foundation
 // Coordinate con la y verso l'alto e l'origine in basso a sinistra del campo (porte escluse).
 
 enum SoccerC {
-    static let w = 1800.0, h = 840.0            // campo
-    static let goalH = 300.0, goalD = 170.0     // porte: altezza e profondità
+    static let w = 2400.0, h = 840.0            // campo
+    static let goalH = 260.0, goalD = 170.0     // porte: altezza e profondità
     static let cornerR = 230.0                  // curve in alto
     static let ballR = 52.0
     static let carHalf = 38.0                   // la macchina è una capsula: segmento centrale ± carHalf…
@@ -18,7 +18,7 @@ enum SoccerC {
     static let boostAccel = 2700.0, boostUse = 33.0, maxSpeed = 1850.0, supersonic = 1450.0
     static let jump = 830.0, doubleJump = 560.0, flipImpulse = 780.0, flipTime = 0.5, airJumpWindow = 1.4
     static let airTurn = 7.5                    // rotazione in aria, radianti al secondo
-    static let ballMax = 2700.0
+    static let ballMax = 2600.0, ballDrag = 0.62, ballBounce = 0.62
     static let matchTime = 120.0, kickoffTime = 3.0, goalPause = 3.2, demoTime = 2.4
     static let substeps = 4
     static let botNames = ["Razzo", "Turbina", "Pistone", "Marmitta"]
@@ -118,6 +118,8 @@ final class SoccerEngine: RealtimeEngine {
     private var botReaction: [Double]
     private var botStart: [Double]
     private var botStuck: [Double]
+    private var botDefend: [Bool]
+    private var botHop: [Bool]
     var names: [String] = []
 
     var isOver: Bool { over }
@@ -130,6 +132,8 @@ final class SoccerEngine: RealtimeEngine {
         botReaction = Array(repeating: 0, count: total)
         botStart = Array(repeating: 0, count: total)
         botStuck = Array(repeating: 0, count: total)
+        botDefend = Array(repeating: false, count: total)
+        botHop = Array(repeating: false, count: total)
         for i in 0..<total {
             cars.append(Car(team: SoccerC.team(i), p: .zero, face: 1))
         }
@@ -204,6 +208,7 @@ final class SoccerEngine: RealtimeEngine {
             if goalTimer == 0 {
                 moveBall(h)
                 for i in cars.indices where cars[i].demo == 0 { hitBall(i) }
+                ballWalls()         // una macchina non può schiacciare la palla dentro una parete
             }
         }
         takePads()
@@ -439,9 +444,19 @@ final class SoccerEngine: RealtimeEngine {
 
     private func moveBall(_ dt: Double) {
         ballV.y -= SoccerC.ballGravity * dt
-        ballV = ballV * pow(0.985, dt)
+        // Un po' d'aria: i tiri lunghi perdono forza e chi difende fa in tempo a rientrare
+        ballV = ballV * pow(SoccerC.ballDrag, dt)
         ballV = ballV.clamped(SoccerC.ballMax)
         ball += ballV * dt
+        // Due passate: negli angoli (traversa e fondo della porta) la seconda spinta non annulla la prima
+        let first = ballWalls(), second = ballWalls()
+        let rolling = first || second
+        if rolling { ballV = ballV * pow(0.55, dt) }
+    }
+
+    /// Tiene la palla dentro il campo e la fa rimbalzare sulle pareti; vero se sta rotolando.
+    @discardableResult
+    private func ballWalls() -> Bool {
         var rolling = false
         for w in SoccerC.walls {
             let q = closestOnSegment(w.a, w.b, ball)
@@ -455,14 +470,14 @@ final class SoccerEngine: RealtimeEngine {
             if vn < 0 {
                 let tangent = ballV - n * vn
                 if vn < -120 {
-                    ballV = tangent * 0.97 - n * (vn * 0.72)
+                    ballV = tangent * 0.93 - n * (vn * SoccerC.ballBounce)
                 } else {
                     ballV = tangent
                     rolling = true
                 }
             }
         }
-        if rolling { ballV = ballV * pow(0.55, dt) }
+        return rolling
     }
 
     private func hitBall(_ i: Int) {
@@ -477,7 +492,7 @@ final class SoccerEngine: RealtimeEngine {
         ball = q + n * minD
         let vn = (ballV - c.v).dot(n)
         guard vn < 0 else { return }
-        let j = -(1 + 0.45) * vn
+        let j = -(1 + 0.35) * vn
         var bonus = (70 + 0.25 * max(0, c.v.dot(n))) * min(1, -vn / 300)
         if c.flip > 0 { bonus *= 1.7 }
         ballV += n * (j + bonus)
@@ -518,47 +533,81 @@ final class SoccerEngine: RealtimeEngine {
 
     // MARK: Computer
 
-    /// Guida del computer: si mette dietro la palla rispetto alla porta avversaria e la spinge,
-    /// salta quando la palla è sopra, torna in difesa quando è dalla parte sbagliata.
+    /// Guida del computer. In due contro due uno va sulla palla e l'altro resta a difendere la porta
+    /// (si scambiano quando il difensore è messo meglio). Chi va sulla palla si mette dietro e la spinge
+    /// verso la porta avversaria; se è dalla parte sbagliata non la spinge verso la propria porta:
+    /// rientra e, se la palla è a terra sulla strada, la scavalca con un salto.
     private func think(_ i: Int, dt: Double) -> Command {
         let c = cars[i]
         guard c.demo == 0 else { return Command() }
         if botStart[i] > 0 { botStart[i] -= dt; return Command() }
         let attack: Double = c.team == 0 ? 1 : -1
         let ownGoalX = c.team == 0 ? 0.0 : SoccerC.w
-        var cmd = Command()
         let toBall = ball - c.p
         let behind = (ball.x - c.p.x) * attack > -20
-        let ballNearOwnGoal = abs(ball.x - ownGoalX) < 520
+        let ballFromGoal = (ball.x - ownGoalX) * attack
+        let incoming = ballV.x * attack < -250
+        updateRole(i)
 
         var target: V2
-        if behind {
+        var hurry = false
+        if botDefend[i] {
+            // Tra la palla e la porta: più indietro quando la palla è vicina
+            let depth = min(430, max(100, ballFromGoal * 0.3))
+            target = V2(ownGoalX + attack * depth, SoccerC.carR)
+            // La palla è davanti e a portata: esce a spazzarla
+            if behind && abs(toBall.x) < 340 && ballFromGoal < 1000 {
+                target = V2(ball.x - attack * 40, ball.y)
+                hurry = true
+            }
+        } else if behind {
             target = V2(ball.x - attack * 60, ball.y)
+            hurry = true
         } else {
             // Dalla parte sbagliata: rientra verso la propria porta
-            target = V2(ball.x - attack * 420, SoccerC.carR)
-            if ballNearOwnGoal { target = V2(ownGoalX + attack * 140, SoccerC.carR) }
+            target = V2(ownGoalX + attack * 160, SoccerC.carR)
+            hurry = incoming || ballFromGoal < 800
         }
         let dx = target.x - c.p.x
         botReaction[i] -= dt
+        var cmd = Command()
         if c.grounded {
             let n = c.groundN
             if n.y > 0.6 {
-                cmd.stick = V2(dx > 0 ? 1 : -1, 0)
+                if abs(dx) < 45 && !hurry {
+                    // Fermo in posizione, col muso verso il campo
+                    cmd.stick = V2(c.face * attack < 0 ? attack * 0.3 : 0, 0)
+                } else {
+                    cmd.stick = V2(max(-1, min(1, dx / 110)), 0)
+                }
             } else {
                 // Su un muro o sul soffitto: torna giù
                 cmd.stick = V2(0, -1)
                 if n.y < -0.6 { cmd.stick = V2(dx > 0 ? 1 : -1, 0) }
             }
-            cmd.boost = abs(dx) > 450 && c.boost > 15 && behind
-            let above = toBall.y > 45 && toBall.y < 330 && abs(toBall.x) < 150 + abs(ballV.x) * 0.15
+            // Turbo per le distanze lunghe e per rincorrere una palla che va verso la propria porta
+            let chasingBack = incoming && dx * attack < 0 && abs(dx) > 120
+            // (mai mentre si frena per girarsi: il turbo spinge sempre in avanti)
+            let facingTarget = c.face * dx > 0 && n.y > 0.6
+            cmd.boost = c.boost > 15 && facingTarget && (abs(dx) > 450 && (behind || hurry) || chasingBack)
+            // Palla bassa sulla strada del rientro: salto per passarle sopra invece di spingerla in porta
+            let approach = max(0, (c.v.x - ballV.x) * (toBall.x >= 0 ? 1 : -1))
+            let inTheWay = !behind && toBall.x * dx > 0 && ball.y < 200 && approach > 250 && abs(toBall.x) < 110 + approach * 0.3
+            // Si salta solo se la palla passa sopra il muso: più in basso la si prende andando dritti
+            // …e solo se la si raggiunge: saltare dietro a una palla che scappa lascia la porta vuota
+            let closing = abs(toBall.x) < 60 || (c.v.x - ballV.x) * (toBall.x >= 0 ? 1 : -1) > -150
+            let above = toBall.y > 95 && toBall.y < 330 && abs(toBall.x) < 150 + abs(ballV.x) * 0.15 && closing
             // Bloccato contro qualcuno: salta per liberarsi
-            botStuck[i] = abs(c.v.x) < 120 ? botStuck[i] + dt : 0
-            if (above && behind || botStuck[i] > 0.7) && botReaction[i] <= 0 {
+            botStuck[i] = abs(c.v.x) < 120 && abs(dx) > 120 ? botStuck[i] + dt : 0
+            if (inTheWay || (above && behind) || botStuck[i] > 0.7) && botReaction[i] <= 0 {
                 cmd.jump = true
+                botHop[i] = inTheWay
                 botReaction[i] = 0.7 + rng.range(0, 0.5)
                 botStuck[i] = 0
             }
+        } else if botHop[i] {
+            // Scavalcando la palla: secondo salto quando ci si passa sopra, muso dritto
+            if c.hasAirJump && abs(toBall.x) < 110 && toBall.y > -70 { cmd.jump = true }
         } else {
             // In aria punta il muso alla palla; capriola per colpirla quando è vicina
             cmd.stick = toBall.normalized
@@ -568,7 +617,37 @@ final class SoccerEngine: RealtimeEngine {
                 cmd.stick = V2(attack, toBall.y > 40 ? 0.6 : 0).normalized
             }
         }
+        if c.grounded && !cmd.jump { botHop[i] = false }
         return cmd
+    }
+
+    /// Chi della squadra va sulla palla: quello più vicino dalla parte giusta. Un po' di isteresi
+    /// evita che i due si scambino il posto a ogni passo.
+    private func updateRole(_ i: Int) {
+        let team = cars[i].team
+        // Quanto ci mette una macchina ad arrivare sulla palla dalla parte giusta (in unità di campo)
+        func cost(_ k: Int) -> Double {
+            let p = cars[k].p
+            let dir: Double = cars[k].team == 0 ? 1 : -1
+            let wrongSide = (ball.x - p.x) * dir < -20
+            return abs(ball.x - p.x) + abs(ball.y - p.y) * 0.4 + (wrongSide ? 600 : 0)
+        }
+        guard let mate = cars.indices.first(where: { $0 != i && cars[$0].team == team }), cars[mate].demo == 0 else {
+            // Da solo: se l'avversario arriva prima sulla palla, inutile andargli incontro; torna in porta
+            let rival = cars.indices.filter { cars[$0].team != team && cars[$0].demo == 0 }.map(cost).min()
+            guard let rival else { botDefend[i] = false; return }
+            botDefend[i] = cost(i) > rival + (botDefend[i] ? 80 : 260)
+            return
+        }
+        let mine = cost(i), theirs = cost(mate)
+        if isBot(mate) {
+            if botDefend[i] == botDefend[mate] { botDefend[i] = mine > theirs || (mine == theirs && i > mate); return }
+            if botDefend[i] && mine + 150 < theirs { botDefend[i] = false; botDefend[mate] = true }
+            if !botDefend[i] && mine > theirs + 150 { botDefend[i] = true; botDefend[mate] = false }
+        } else {
+            // Con una persona in squadra il computer copre quello che lei lascia scoperto
+            botDefend[i] = mine > theirs + (botDefend[i] ? -150 : 150)
+        }
     }
 
     // MARK: Scena e risultato

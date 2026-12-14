@@ -26,7 +26,6 @@ jobs:
           print((pro or c)[-1]['udid'])")
           echo "SIM=$UDID" >> $GITHUB_ENV
           xcrun simctl boot "$UDID" || true
-          xcrun simctl bootstatus "$UDID" -b
       - name: Build per il simulatore
         run: |
           set -o pipefail
@@ -34,7 +33,9 @@ jobs:
             -derivedDataPath sim CODE_SIGNING_ALLOWED=NO 2>&1 | tee build.log | grep -E "error:|warning: unre|BUILD" || true
           grep -q "BUILD SUCCEEDED" build.log
       - name: Screenshot e video
-        run: bash scripts/anteprima.sh "$SIM"
+        run: |
+          xcrun simctl bootstatus "$SIM" -b
+          bash scripts/anteprima.sh "$SIM"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

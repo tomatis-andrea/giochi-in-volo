@@ -3,7 +3,7 @@
 App per iPhone per giocare e chattare con gli amici **senza internet** (in aereo, in modalità aereo con Wi‑Fi e Bluetooth accesi): i telefoni vicini si collegano tra loro e si passano mosse, partite e messaggi.
 
 - **Giochi a turni:** scacchi, quattro in fila, dama, punti e quadratini, dadi.
-- **Giochi in tempo reale:** Turbo Calcio, Rissa in Arena, Scie di luce, Serpentoni (anche da soli, contro i serpenti del computer).
+- **Giochi in tempo reale, a schermo intero e in orizzontale:** Turbo Calcio (macchine e pallone visti di lato, in 3D), Rissa in Arena (tutti contro tutti con personaggi diversi), Scie di luce (moto al neon), Serpentoni. Si gioca anche da soli: i posti liberi li prende il computer.
 - **Chat:** gruppi, foto, messaggi vocali, inviti a giocare; i messaggi arrivano anche con l'app in background (Bluetooth).
 
 ## Installare
@@ -25,11 +25,15 @@ ScacchiMesh/
   Games/      scheda di ogni gioco (GameKind) e regole dei giochi a turni, un file per gioco
   Realtime/   motori dei giochi in tempo reale (girano sul telefono host), un file per gioco
   Chat/       archivio dei messaggi con sincronizzazione, foto e vocali, schermate della chat
-  UI/         tema (colori, vibrazioni), schermata dei giochi, tavolieri e campi in tempo reale
+  UI/         tema (colori, vibrazioni), schermata dei giochi e tavolieri dei giochi a turni
+  UI/Realtime/  partita a schermo intero: comandi a tocco (più dita), scritte dei giochi, Serpentoni
+  UI/Scenes/    scene 3D (SceneKit) di Calcio, Arena e Scie, kit comune (materiali, particelle, telecamera), suoni
 ScacchiMeshTests/   regole, motori, chat, sincronizzazione tra due "telefoni" nello stesso simulatore
 ```
 
-- **Un gioco = una scheda in `GameKind.info`** (nome, icona, giocatori, regole) più il suo file di regole o motore. I comandi in partita stanno in `GameKind.buttons`.
+- **Un gioco = una scheda in `GameKind.info`** (nome, icona, giocatori, regole) più il suo file di regole o motore. I comandi in partita sono uno degli schemi di `GameControls` (`GameKind.controlScheme`): guida, rissa con mira, swipe, dito che guida.
 - **Giochi a turni:** la partita è un elenco di mosse; ogni telefono la ricostruisce rigiocandole (`Snapshot`), quindi basta sincronizzare l'elenco.
-- **Giochi in tempo reale:** il primo seduto fa girare il motore 30 volte al secondo (`RealtimeHost`) e manda le scene; gli altri mandano joystick e pulsanti. I campi disegnano con movimento fluido tra una scena e l'altra (`Smooth`).
+- **Giochi in tempo reale:** il primo seduto fa girare il motore 30 volte al secondo (`RealtimeHost`) e manda le scene; gli altri mandano comandi (joystick, mira, pressioni contate così non se ne perde nessuna). Le scene 3D leggono le ultime due scene da `FrameBuffer` sul thread del disegno e disegnano a 60-120 immagini al secondo il movimento tra l'una e l'altra.
+- **Effetti sonori** sintetizzati all'avvio in `UI/Scenes/Sound.swift` (nessun file audio).
+- **Anteprima veloce:** un push sul ramo `anteprima` compila solo per il simulatore e fa screenshot delle partite giocate dal computer (`scripts/anteprima-giochi.sh`).
 - **Colori e vibrazioni** si cambiano solo in `UI/Theme.swift`.

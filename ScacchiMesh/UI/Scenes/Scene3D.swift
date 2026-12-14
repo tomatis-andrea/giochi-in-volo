@@ -53,6 +53,14 @@ class GameScene3D: NSObject, SCNSceneRendererDelegate {
 
     /// Vibrazioni e suoni partono dal thread principale.
     func onMain(_ f: @escaping () -> Void) { DispatchQueue.main.async(execute: f) }
+
+    /// Bip del conto alla rovescia, «VIA!» e fischio finale, quando cambia il messaggio grande.
+    func announce(_ old: String?, _ new: String?) {
+        guard let new, new != old else { return }
+        if ["1", "2", "3"].contains(new) { Sound.shared.play(.beep) }
+        else if new == "VIA!" { Sound.shared.play(.go) }
+        else if new.hasPrefix("Vince") || new == "Fine!" { Sound.shared.play(.whistle) }
+    }
 }
 
 /// Contenitore che tiene viva la scena per tutta la partita (SwiftUI ricrea spesso le viste).
@@ -73,10 +81,17 @@ struct SceneHost: UIViewRepresentable {
         v.delegate = game
         v.antialiasingMode = .multisampling4X
         v.preferredFramesPerSecond = 120
-        v.rendersContinuously = true
-        v.isPlaying = true
         v.backgroundColor = .black
         v.isUserInteractionEnabled = false
+        // Prima prepara materiali e forme in sottofondo (niente scatti al primo disegno), poi compare
+        v.alpha = 0
+        v.prepare([game.scene]) { _ in
+            DispatchQueue.main.async {
+                v.rendersContinuously = true
+                v.isPlaying = true
+                UIView.animate(withDuration: 0.35) { v.alpha = 1 }
+            }
+        }
         return v
     }
 

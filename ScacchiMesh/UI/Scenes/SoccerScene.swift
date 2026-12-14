@@ -22,6 +22,7 @@ final class SoccerScene: GameScene3D {
     private var ballTrail = SCNParticleSystem()
     private var pads: [Pad] = []
     private var ledMaterial = SCNMaterial()
+    private var ledRepeats: Float = 4
     private var last: SoccerFrame?
     private var camCenter = SCNVector3(0, 3, 0)
     private var camWidth: Float = 14
@@ -97,8 +98,11 @@ final class SoccerScene: GameScene3D {
         // Tabellone luminoso che scorre in fondo al campo
         let led = SCNPlane(width: CGFloat(SoccerC.w / 100), height: 0.42)
         ledMaterial = Mat.neon(.white, 1.6)
-        ledMaterial.emission.contents = Self.ledTexture()
+        let ledImage = Self.ledTexture()
+        ledMaterial.emission.contents = ledImage
         ledMaterial.emission.wrapS = .repeat
+        // Quante copie stanno sul tabellone senza schiacciare le lettere
+        ledRepeats = max(1, (Float(led.width) / (Float(led.height) * Float(ledImage.size.width / ledImage.size.height))).rounded())
         _ = add(led, SCNVector3(0, 0.26, -Float(depth) / 2 + 0.05), ledMaterial)
     }
 
@@ -177,8 +181,9 @@ final class SoccerScene: GameScene3D {
             _ = add(SCNPlane(width: w, height: h), p, m)
         }
         let bz = -Float(D) / 2 + 0.04
-        decal(Self.fadeTexture(Self.blue, leftToRight: true), 3.2, 6, SCNVector3(-7.4, 3, bz))
-        decal(Self.fadeTexture(Self.orange, leftToRight: false), 3.2, 6, SCNVector3(7.4, 3, bz))
+        let fadeX = Float(SoccerC.w / 200) - 1.6
+        decal(Self.fadeTexture(Self.blue, leftToRight: true), 3.2, 6, SCNVector3(-fadeX, 3, bz))
+        decal(Self.fadeTexture(Self.orange, leftToRight: false), 3.2, 6, SCNVector3(fadeX, 3, bz))
         decal(Tex.glow, 7, 7, SCNVector3(0, wy(SoccerC.h / 2), bz), tint: UIColor(40, 80, 200))
         decal(Self.logoTexture(), 7, 1.1, SCNVector3(0, 7.25, bz))
         let z = -Float(D) / 2 + 0.06
@@ -399,8 +404,8 @@ final class SoccerScene: GameScene3D {
         }
 
         // Tabellone che scorre
-        ledMaterial.emission.contentsTransform = SCNMatrix4Mult(SCNMatrix4MakeScale(6, 1, 1),
-                                                                SCNMatrix4MakeTranslation(-clock * 0.05, 0, 0))
+        ledMaterial.emission.contentsTransform = SCNMatrix4Mult(SCNMatrix4MakeScale(ledRepeats, 1, 1),
+                                                                SCNMatrix4MakeTranslation(-(clock * 0.12).truncatingRemainder(dividingBy: 1), 0, 0))
 
         updateCamera(dt: dt, ball: bpos, me: mine, boosting: myBoost, kickoff: f.k > 0)
     }
@@ -435,9 +440,11 @@ final class SoccerScene: GameScene3D {
     private func events(_ f: SoccerFrame) {
         defer { last = f }
         guard let old = last else { return }
+        announce(old.m, f.m)
         let bpos = at(V2(f.b[0], f.b[1]))
         if f.h > old.h {
             let speed = hypot(f.b[2], f.b[3])
+            Sound.shared.play(speed > 1600 ? .bigKick : .kick, volume: Float(min(1, 0.45 + speed / 3000)))
             FX.spawn(FX.burst(UIColor(255, 240, 200), count: CGFloat(20 + min(60, speed / 30)), size: 0.1, life: 0.45,
                               speed: CGFloat(4 + speed / 400), stretch: 0.06), at: bpos, in: root, life: 1.2)
             if speed > 1600 { shake(0.08) }
@@ -451,6 +458,7 @@ final class SoccerScene: GameScene3D {
             let pos = at(V2(f.c[i][0], f.c[i][1]))
             if now & 4 != 0 && was & 4 == 0 {
                 explode(at(V2(old.c[i][0], old.c[i][1])), team: SoccerC.team(i))
+                Sound.shared.play(.boom, volume: 0.8)
                 if i == seat { onMain { Haptics.thump() } }
             }
             if now & 4 == 0 && was & 4 != 0 {
@@ -458,11 +466,14 @@ final class SoccerScene: GameScene3D {
             }
             if was & 1 != 0 && now & 1 == 0 && now & 4 == 0 && f.k == 0 {
                 FX.spawn(dust(), at: pos - SCNVector3(0, 0.2, 0), in: root, life: 1.2)
+                if i == seat { Sound.shared.play(.jump) }
             }
+            if i == seat && was & 2 == 0 && now & 2 != 0 { Sound.shared.play(.boost, volume: 0.6) }
         }
         for k in f.p.indices where k < old.p.count && old.p[k] == 1 && f.p[k] == 0 {
             let x = wx(pads[k].x)
             FX.spawn(FX.burst(UIColor(255, 190, 60), count: 40, size: 0.18, life: 0.5, speed: 3), at: SCNVector3(x, 0.4, 0), in: root, life: 1.2)
+            Sound.shared.play(.pickup, volume: 0.45)
         }
     }
 
@@ -477,6 +488,8 @@ final class SoccerScene: GameScene3D {
         FX.flash(color, at: center + SCNVector3(0, 1, 2), in: root, intensity: 6000, range: 16)
         shockwave(at: ball, color: color)
         shake(0.45)
+        Sound.shared.play(.goal)
+        Sound.shared.play(.boom, volume: 0.7)
         onMain { Haptics.success() }
     }
 
@@ -629,20 +642,19 @@ final class SoccerScene: GameScene3D {
         }
     }
 
+    /// Una sola copia della scritta, larga esattamente quanto il testo: ripetuta lungo il tabellone
+    /// non lascia giunte a metà parola.
     static func ledTexture() -> UIImage {
-        Tex.image(1024, 64) { ctx, s in
+        let text = "TURBO CALCIO  ★  GIOCHI IN VOLO  ★  "
+        let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 40, weight: .black),
+                                                    .foregroundColor: UIColor(255, 200, 80)]
+        let str = NSAttributedString(string: text, attributes: attrs)
+        let size = str.size()
+        return Tex.image(Int(size.width.rounded(.up)), 64) { ctx, s in
             ctx.setFillColor(UIColor(4, 6, 14).cgColor)
             ctx.fill(CGRect(origin: .zero, size: s))
-            let text = "TURBO CALCIO  ★  GIOCHI IN VOLO  ★  "
-            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 40, weight: .black),
-                                                        .foregroundColor: UIColor(255, 200, 80)]
-            let str = NSAttributedString(string: text, attributes: attrs)
             UIGraphicsPushContext(ctx)
-            var x: CGFloat = 0
-            while x < s.width {
-                str.draw(at: CGPoint(x: x, y: (s.height - str.size().height) / 2))
-                x += str.size().width
-            }
+            str.draw(at: CGPoint(x: 0, y: (s.height - size.height) / 2))
             UIGraphicsPopContext()
         }
     }

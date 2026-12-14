@@ -43,7 +43,7 @@ struct RealtimeMatchView: View {
                 if let game = stage.game {
                     SceneHost(game: game)
                 } else if kind == .snake {
-                    SnakeField(feed: mesh.feed, mySeat: seat, names: names)
+                    SnakeField(feed: mesh.feed, mySeat: seat, names: names, insets: geo.safeAreaInsets)
                 }
                 if seat != nil { TouchPad(controls: controls) }
                 hud(geo.safeAreaInsets)
@@ -60,8 +60,12 @@ struct RealtimeMatchView: View {
         .onAppear {
             Orientation.lock(.landscape)
             UIApplication.shared.isIdleTimerDisabled = true
+            Sound.shared.start()
         }
-        .onDisappear { Orientation.lock(.portrait) }
+        .onDisappear {
+            Orientation.lock(.portrait)
+            Sound.shared.stop()
+        }
         .onReceive(ticker) { _ in
             if let seat { mesh.sendInput(controls.input(seat: seat, character: arenaKind)) }
             let late = Date().timeIntervalSince(mesh.feed.lastAt) > 2

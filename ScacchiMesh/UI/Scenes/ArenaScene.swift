@@ -24,10 +24,13 @@ final class ArenaScene: GameScene3D {
     private var bushes: [(node: SCNNode, p: SCNVector3)] = []
     private var broken = Set<Int>()
     private var lastEvent = 0
+    private var lastMessage: String?
     private var waterMat = SCNMaterial()
     private var camTarget = SCNVector3(0, 0, 0)
     private var clock: Float = 0
     private var labelCache: [String: UIImage] = [:]
+    /// Numero dei danni ancora a schermo per ogni giocatore: i colpi ravvicinati si sommano lì.
+    private var damageTags: [Int: (node: SCNNode, total: Int, time: CFTimeInterval)] = [:]
     private let aimLine = SCNNode()
     private let aimFan = SCNNode()
     private let fanShape = SCNNode()
@@ -500,8 +503,13 @@ final class ArenaScene: GameScene3D {
             guard let n = tileNodes[i] else { continue }
             let isBush = bushes.contains { $0.node === n }
             let color = isBush ? UIColor(60, 170, 80) : UIColor(170, 110, 60)
-            FX.spawn(FX.burst(color, count: 40, size: 0.22, life: 0.8, speed: 4, image: Tex.confetti, additive: false, gravity: true),
-                     at: n.position + SCNVector3(0, 0.4, 0), in: root, life: 1.5)
+            // Schegge grosse e poche: si leggono come pezzi di cassa o foglie, non come rumore
+            let chips = FX.burst(color, count: 16, size: 0.32, life: 0.7, speed: 5, image: Tex.confetti, additive: false, gravity: true)
+            chips.particleAngularVelocity = 400
+            chips.particleAngularVelocityVariation = 300
+            FX.spawn(chips, at: n.position + SCNVector3(0, 0.5, 0), in: root, life: 1.4)
+            FX.spawn(FX.burst(UIColor(235, 225, 205, 0.5), count: 8, size: 0.9, life: 0.6, speed: 1.2, image: Tex.smoke, additive: false),
+                     at: n.position + SCNVector3(0, 0.3, 0), in: root, life: 1.2)
             n.removeFromParentNode()
             bushes.removeAll { $0.node === n }
         }
@@ -518,6 +526,8 @@ final class ArenaScene: GameScene3D {
     // MARK: - Eventi
 
     private func events(_ f: ArenaFrame) {
+        defer { lastMessage = f.m }
+        announce(lastMessage, f.m)
         var newest = lastEvent
         for e in f.e where Int(e[0]) > lastEvent {
             newest = max(newest, Int(e[0]))
@@ -526,8 +536,9 @@ final class ArenaScene: GameScene3D {
             let who = Int(e[5])
             switch type {
             case .hit:
-                floatingText("\(Int(e[4]))", color: who == seat ? UIColor(255, 80, 80) : .white, at: p + SCNVector3(0, 1, 0))
+                damageNumber(Int(e[4]), on: who, at: p)
                 if who < brawlers.count { brawlers[who].flash = 0.14 }
+                Sound.shared.play(.hit, volume: who == seat ? 1 : 0.55)
                 FX.spawn(FX.burst(UIColor(255, 230, 180), count: 14, size: 0.14, life: 0.3, speed: 3), at: p, in: root, life: 0.8)
                 if who == seat { shake(0.12); onMain { Haptics.tap() } }
             case .ko:
@@ -536,16 +547,18 @@ final class ArenaScene: GameScene3D {
                 FX.spawn(FX.burst(UIColor(255, 214, 10), count: 40, size: 0.25, life: 1.2, speed: 4, image: Tex.confetti, additive: false, gravity: true),
                          at: p, in: root)
                 floatingText("KO!", color: UIColor(255, 214, 10), at: p + SCNVector3(0, 1.4, 0), big: true)
+                Sound.shared.play(.ko)
                 if who == seat { onMain { Haptics.thump() } }
                 if Int(e[4]) == seat, who != seat { onMain { Haptics.success() } }
             case .boom:
                 let r = Float(e[4] / 100)
                 FX.spawn(FX.burst(UIColor(255, 150, 40), count: CGFloat(80 + r * 60), size: CGFloat(0.5 + r * 0.2), life: 0.7,
                                   speed: CGFloat(3 + r * 3)), at: p, in: root)
-                let smoke = FX.burst(UIColor(80, 80, 90), count: 30, size: CGFloat(0.8 + r * 0.3), life: 1.4, speed: 1.5,
+                let smoke = FX.burst(UIColor(225, 215, 200, 0.55), count: 18, size: CGFloat(0.7 + r * 0.25), life: 1.0, speed: 1.6,
                                      image: Tex.smoke, additive: false)
                 smoke.acceleration = SCNVector3(0, 1.4, 0)
                 FX.spawn(smoke, at: p, in: root, life: 2.5)
+                Sound.shared.play(.boom, volume: r > 2 ? 1 : 0.7)
                 FX.flash(UIColor(255, 170, 70), at: p + SCNVector3(0, 1.5, 0), in: root, intensity: 2500, range: 6 + CGFloat(r) * 2)
                 groundRing(at: Self.pos(e[2], e[3], 0.06), radius: r, color: UIColor(255, 160, 60))
                 if let s = seat, s < f.b.count {
@@ -553,9 +566,10 @@ final class ArenaScene: GameScene3D {
                     if d < 8 { shake(0.25 * (1 - d / 8) * (r > 2 ? 1.6 : 1)) }
                 }
             case .smash:
-                break
+                Sound.shared.play(.crash, volume: 0.45)
             case .shot:
                 let k = Int(e[4])
+                Sound.shared.play(k >= 10 ? .bigShot : .shot, volume: who == seat ? 0.9 : 0.4)
                 if k >= 10 {
                     groundRing(at: Self.pos(e[2], e[3], 0.06), radius: 1.2, color: UIColor(255, 214, 10))
                     if who == seat { onMain { Haptics.thump() } }
@@ -566,7 +580,7 @@ final class ArenaScene: GameScene3D {
                 break
             case .superReady:
                 groundRing(at: Self.pos(e[2], e[3], 0.06), radius: 1, color: UIColor(255, 214, 10))
-                if who == seat { onMain { Haptics.success() } }
+                if who == seat { Sound.shared.play(.pickup); onMain { Haptics.success() } }
             }
         }
         lastEvent = newest
@@ -588,39 +602,79 @@ final class ArenaScene: GameScene3D {
         n.runAction(.sequence([.group([.scale(to: s, duration: 0.35), .fadeOut(duration: 0.45)]), .removeFromParentNode()]))
     }
 
-    private func floatingText(_ text: String, color: UIColor, at p: SCNVector3, big: Bool = false) {
-        let key = text + "|\(color.hash)|\(big)"
-        let img: UIImage
-        if let c = labelCache[key] { img = c } else {
-            let font = UIFont.systemFont(ofSize: big ? 70 : 46, weight: .black)
-            let str = NSAttributedString(string: text, attributes: [
-                .font: font, .foregroundColor: color, .strokeColor: UIColor.black, .strokeWidth: -5,
-            ])
-            let size = str.size()
-            img = Tex.image(Int(size.width + 12), Int(size.height + 8)) { ctx, s in
-                UIGraphicsPushContext(ctx)
-                str.draw(at: CGPoint(x: 6, y: 4))
-                UIGraphicsPopContext()
-            }
-            if labelCache.count < 300 { labelCache[key] = img }
+    /// Danno sopra chi l'ha preso. Più colpi in meno di mezzo secondo (i pallini di un colpo, una raffica)
+    /// fanno crescere lo stesso numero invece di accavallarne tanti.
+    private func damageNumber(_ amount: Int, on who: Int, at p: SCNVector3) {
+        let now = CACurrentMediaTime()
+        let color = who == seat ? UIColor(255, 72, 72) : UIColor.white
+        if let d = damageTags[who], now - d.time < 0.5, d.node.parent != nil {
+            let total = d.total + amount
+            damageTags[who] = (d.node, total, now)
+            setText(d.node, "\(total)", color: color, height: 0.55)
+            d.node.removeAllActions()
+            d.node.opacity = 1
+            d.node.scale = SCNVector3(1.3, 1.3, 1.3)
+            d.node.runAction(floatAway(rise: 0.5))
+            return
         }
-        let h: CGFloat = big ? 0.9 : 0.5
-        let plane = SCNPlane(width: h * img.size.width / img.size.height, height: h)
-        let m = Mat.flat(img)
-        m.readsFromDepthBuffer = false
-        m.writesToDepthBuffer = false
-        plane.materials = [m]
-        let n = SCNNode(geometry: plane)
+        let n = SCNNode()
+        n.renderingOrder = 120
+        n.constraints = [SCNBillboardConstraint()]
+        n.position = p + SCNVector3(Float.random(in: -0.35...0.35), 1.15, 0)
+        setText(n, "\(amount)", color: color, height: 0.55)
+        root.addChildNode(n)
+        n.scale = SCNVector3(0.3, 0.3, 0.3)
+        n.runAction(floatAway(rise: 0.8))
+        damageTags[who] = (n, amount, now)
+    }
+
+    private func floatAway(rise: CGFloat) -> SCNAction {
+        let pop = SCNAction.scale(to: 1, duration: 0.14)
+        pop.timingMode = .easeOut
+        let up = SCNAction.moveBy(x: 0, y: rise, z: 0, duration: 0.7)
+        up.timingMode = .easeOut
+        return .sequence([.group([pop, up]), .fadeOut(duration: 0.2), .removeFromParentNode()])
+    }
+
+    private func floatingText(_ text: String, color: UIColor, at p: SCNVector3, big: Bool = false) {
+        let n = SCNNode()
         n.position = p
         n.renderingOrder = 120
         n.constraints = [SCNBillboardConstraint()]
+        setText(n, text, color: color, height: big ? 0.9 : 0.5)
         root.addChildNode(n)
         n.scale = SCNVector3(0.4, 0.4, 0.4)
-        n.runAction(.sequence([
-            .group([.scale(to: 1, duration: 0.12), .moveBy(x: 0, y: 0.9, z: 0, duration: 0.8)]),
-            .fadeOut(duration: 0.25),
-            .removeFromParentNode(),
-        ]))
+        n.runAction(floatAway(rise: 0.9))
+    }
+
+    /// Scritta a fumetto: contorno scuro spesso disegnato sotto, colore pieno sopra.
+    private func setText(_ n: SCNNode, _ text: String, color: UIColor, height h: CGFloat) {
+        let key = text + "|\(color.hash)"
+        let img: UIImage
+        if let c = labelCache[key] { img = c } else {
+            let base = UIFont.systemFont(ofSize: 64, weight: .black)
+            let font = base.fontDescriptor.withDesign(.rounded).map { UIFont(descriptor: $0, size: 64) } ?? base
+            let fill = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: color])
+            let outline = NSAttributedString(string: text, attributes: [
+                .font: font, .strokeColor: UIColor(20, 14, 30), .strokeWidth: 22,
+            ])
+            let size = fill.size()
+            img = Tex.image(Int(size.width + 28), Int(size.height + 20)) { ctx, _ in
+                UIGraphicsPushContext(ctx)
+                ctx.setShadow(offset: CGSize(width: 0, height: 4), blur: 0, color: UIColor(0, 0, 0, 0.45).cgColor)
+                outline.draw(at: CGPoint(x: 14, y: 8))
+                ctx.setShadow(offset: .zero, blur: 0, color: nil)
+                fill.draw(at: CGPoint(x: 14, y: 8))
+                UIGraphicsPopContext()
+            }
+            if labelCache.count < 400 { labelCache[key] = img }
+        }
+        let plane = SCNPlane(width: h * img.size.width / img.size.height, height: h)
+        let m = Mat.flat(img, intensity: 1.15)
+        m.readsFromDepthBuffer = false
+        m.writesToDepthBuffer = false
+        plane.materials = [m]
+        n.geometry = plane
     }
 
     // MARK: - Texture

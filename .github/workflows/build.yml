@@ -25,7 +25,8 @@ jobs:
           import json,sys
           d=json.load(sys.stdin)['devices']
           c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
-          print(c[-1]['udid'])")
+          pro=[x for x in c if x['name'].endswith('Pro')]
+          print((pro or c)[-1]['udid'])")
           echo "SIM=$UDID" >> $GITHUB_ENV
           xcrun simctl boot "$UDID" || true
       - name: Test (regole, chat, sincronizzazione Multipeer e Network)
@@ -51,6 +52,14 @@ jobs:
             xcrun simctl io "$SIM" screenshot "shots/$1.png"
             xcrun simctl terminate "$SIM" $ID || true
           }
+          # Partite in tempo reale giocate dal computer (in orizzontale): nome, stato, secondi di attesa
+          live() {
+            HEX=$(printf '%s' "$2" | xxd -p | tr -d '\n')
+            xcrun simctl spawn "$SIM" defaults write $ID scacchi.state -data "$HEX"
+            xcrun simctl launch "$SIM" $ID -scacchi.name Andrea -scacchi.room volo -giochi.screenshot YES -giochi.tab games -giochi.autopilot YES; sleep $3
+            xcrun simctl io "$SIM" screenshot "shots/$1.png"
+            xcrun simctl terminate "$SIM" $ID || true
+          }
           chat() {
             xcrun simctl launch "$SIM" $ID -scacchi.name Andrea -scacchi.room volo -giochi.demo YES $2; sleep 6
             xcrun simctl io "$SIM" screenshot "shots/$1.png"
@@ -64,13 +73,13 @@ jobs:
           shot 4-punti '{"gameId":"d4","rev":5,"kind":"dots","players":["Andrea","Luca","Marco"],"moves":["h:0:0","h:1:0","v:0:0","v:0:1","h:2:2"]}'
           shot 5-dadi '{"gameId":"d5","rev":5,"kind":"yacht","players":["Luca","Marco","Andrea"],"moves":["r00000","s:12","r00000","s:5","r00000"]}'
           shot 8-calcio-attesa '{"gameId":"r0","rev":5,"kind":"soccer","players":["Andrea","Luca"],"moves":[]}'
-          shot 9-calcio '{"gameId":"r1","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}'
-          shot 10-arena '{"gameId":"r2","rev":5,"kind":"arena","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}'
-          shot 17-serpentoni '{"gameId":"s1","rev":5,"kind":"snake","players":["Andrea","Luca"],"moves":["start"]}'
+          live 9-calcio '{"gameId":"r1","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco"],"moves":["start"]}' 22
+          live 10-arena '{"gameId":"r2","rev":5,"kind":"arena","players":["Andrea"],"moves":["start"]}' 24
+          live 17-serpentoni '{"gameId":"s1","rev":5,"kind":"snake","players":["Andrea"],"moves":["start"]}' 14
           shot 18-serpentoni-attesa '{"gameId":"s0","rev":5,"kind":"snake","players":["Andrea"],"moves":[]}'
-          shot 11-scie '{"gameId":"r3","rev":5,"kind":"trails","players":["Andrea","Luca","Marco"],"moves":["start"]}'
+          live 11-scie '{"gameId":"r3","rev":5,"kind":"trails","players":["Andrea"],"moves":["start"]}' 20
+          live 12-calcio-2v2 '{"gameId":"r4","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}' 34
           xcrun simctl ui "$SIM" appearance dark
-          shot 12-arena-scuro '{"gameId":"r4","rev":5,"kind":"arena","players":["Andrea","Luca","Marco"],"moves":["start"]}' 
           shot 6-dadi-scuro '{"gameId":"d6","rev":5,"kind":"yacht","players":["Luca","Andrea","Marco"],"moves":["r00000","s:12","r00000"]}'
           chat 15-chat-gruppo-scuro "-giochi.open demo-gruppo"
           chat 16-chat-elenco-scuro ""

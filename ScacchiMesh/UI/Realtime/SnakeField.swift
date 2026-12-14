@@ -169,6 +169,7 @@ struct SnakeField: View {
     @ObservedObject var feed: RTFeed
     let mySeat: Int?
     let names: [String]
+    var insets = EdgeInsets()
 
     @State private var world = SnakeWorld()
     @State private var lastKills = 0
@@ -183,13 +184,12 @@ struct SnakeField: View {
             }
             hud
         }
-        .clipShape(RoundedRectangle(cornerRadius: 14))
         .onReceive(feed.$frame) { data in
             world.ingest(data)
             guard let me = mySeat, me < world.cur.count else { return }
             let s = world.cur[me]
-            if s.kills > lastKills { Haptics.success() }
-            if wasAlive && !s.alive { Haptics.warning() }
+            if s.kills > lastKills { Haptics.success(); Sound.shared.play(.pickup) }
+            if wasAlive && !s.alive { Haptics.warning(); Sound.shared.play(.crash) }
             lastKills = s.kills
             wasAlive = s.alive
         }
@@ -251,11 +251,15 @@ struct SnakeField: View {
             }
             Spacer(minLength: 0)
             HStack {
-                Spacer()
                 minimap.frame(width: 86, height: 86)
+                Spacer()
             }
         }
-        .padding(10)
+        // A sinistra c'è il pulsante per uscire, in basso a destra il Turbo
+        .padding(.leading, max(insets.leading, 10) + 54)
+        .padding(.trailing, max(insets.trailing, 10))
+        .padding(.top, 8)
+        .padding(.bottom, max(insets.bottom, 8))
         .allowsHitTesting(false)
     }
 
@@ -295,7 +299,8 @@ struct SnakeField: View {
         }
         let wantView = 480 + min(followLen, 900) * 0.45
         w.view = w.view <= 0 ? wantView : w.view + (wantView - w.view) * 0.04
-        let scale = size.width / CGFloat(w.view)
+        // Stessa area di gioco visibile in verticale e in orizzontale
+        let scale = sqrt(size.width * size.height / (CGFloat(w.view) * CGFloat(w.view) * 2.17))
         let cam = w.camera
         let mid = CGPoint(x: size.width / 2, y: size.height / 2)
         func screen(_ x: Double, _ y: Double) -> CGPoint {
