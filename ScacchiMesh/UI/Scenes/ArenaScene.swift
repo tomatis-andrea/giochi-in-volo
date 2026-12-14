@@ -191,13 +191,13 @@ final class ArenaScene: GameScene3D {
         let amb = SCNLight()
         amb.type = .ambient
         amb.color = UIColor(170, 190, 230)
-        amb.intensity = 520
+        amb.intensity = 440
         let an = SCNNode()
         an.light = amb
         root.addChildNode(an)
         let sun = SCNLight()
         sun.type = .directional
-        sun.intensity = 1250
+        sun.intensity = 1080
         sun.color = UIColor(255, 244, 220)
         sun.castsShadow = true
         sun.shadowMode = .deferred
