@@ -87,8 +87,8 @@ struct CallBar: View {
                     call.leave()
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 7)
-            .background(callGreen.gradient)
+            .padding(.horizontal, 12).padding(.vertical, 4)
+            .background(callGreen.gradient.ignoresSafeArea(edges: .top))
             .sheet(isPresented: $call.sheetOpen) { CallSheet(call: call, chat: chat) }
         }
     }
@@ -211,12 +211,13 @@ struct IncomingCallBanner: View {
     @ObservedObject var chat: ChatStore
 
     var body: some View {
-        if let inc = call.incoming, call.conv == nil {
+        // Nella chat della chiamata c'è già l'avviso con «Entra»
+        if let inc = call.incoming, call.conv == nil, chat.openConversation != inc.conv {
             HStack(spacing: 12) {
                 Image(systemName: "phone.arrow.down.left.fill").font(.title3).foregroundStyle(.white)
                     .symbolEffect(.pulse)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("\(inc.by) ha avviato una chiamata").font(.subheadline.bold()).lineLimit(1)
+                    Text("\(inc.by) ti chiama").font(.subheadline.bold()).lineLimit(1)
                     Text(chat.conversation(inc.conv)?.title ?? "").font(.caption).opacity(0.85).lineLimit(1)
                 }
                 .foregroundStyle(.white)

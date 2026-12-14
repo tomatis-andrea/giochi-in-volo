@@ -12,23 +12,16 @@ struct RootView: View {
     @State private var tries = 0
 
     var body: some View {
-        TabView(selection: $model.tab) {
-            ChatHomeView(model: model, mesh: mesh, chat: chat, onChangeName: onChangeName)
-                .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right.fill") }
-                .badge(chat.totalUnread)
-                .tag(AppModel.Tab.chat)
-            GameScreen(mesh: mesh, onChangeName: onChangeName)
-                .tabItem { Label("Giochi", systemImage: "gamecontroller.fill") }
-                .tag(AppModel.Tab.games)
-        }
-        .onChange(of: chat.totalUnread) { _, _ in model.updateBadge() }
-        // Chiamata: barra in alto su tutte le schermate e avviso quando qualcuno ne comincia una
-        .safeAreaInset(edge: .top, spacing: 0) {
+        // Chiamata: barra verde sopra tutte le schermate (sopra, non sovrapposta: le barre di navigazione
+        // restano intere, tasto indietro compreso)
+        VStack(spacing: 0) {
             if let call = model.call { CallBar(call: call, chat: chat) }
+            tabs
         }
         .overlay(alignment: .top) {
             if let call = model.call { CallOverlay(call: call, chat: chat) }
         }
+        .onChange(of: chat.totalUnread) { _, _ in model.updateBadge() }
         // Le partite in tempo reale coprono tutto lo schermo, in orizzontale
         .fullScreenCover(isPresented: $showMatch, onDismiss: {
             if mesh.isRealtimeRunning { presentMatch() }
@@ -46,6 +39,18 @@ struct RootView: View {
             } else {
                 showMatch = false
             }
+        }
+    }
+
+    private var tabs: some View {
+        TabView(selection: $model.tab) {
+            ChatHomeView(model: model, mesh: mesh, chat: chat, onChangeName: onChangeName)
+                .tabItem { Label("Chat", systemImage: "bubble.left.and.bubble.right.fill") }
+                .badge(chat.totalUnread)
+                .tag(AppModel.Tab.chat)
+            GameScreen(mesh: mesh, onChangeName: onChangeName)
+                .tabItem { Label("Giochi", systemImage: "gamecontroller.fill") }
+                .tag(AppModel.Tab.games)
         }
     }
 
