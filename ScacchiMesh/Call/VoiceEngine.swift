@@ -12,27 +12,30 @@ final class VoiceEngine {
                                             channels: 1, interleaved: false)!
     private(set) var running = false
     var onCapture: (([Float]) -> Void)?
-    /// L'audio si è fermato da solo (telefonata vera, cuffie staccate…): chi usa il motore decide cosa fare.
+    /// L'audio si è fermato da solo (telefonata vera…): chi usa il motore decide cosa fare.
     var onStopped: (() -> Void)?
+    /// Cuffie collegate o staccate, o scelta cambiata: le schermate rileggono `routes` e `currentRoute`.
+    var onRouteChange: (() -> Void)?
+    /// Scelta fatta a mano (id di AudioRoute); nil = decide iOS (cuffie appena collegate, se no vivavoce).
+    private var chosen: String?
 
     init(mixer: VoiceMixer) {
         self.mixer = mixer
         let nc = NotificationCenter.default
         nc.addObserver(self, selector: #selector(interrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
         nc.addObserver(self, selector: #selector(configurationChanged), name: .AVAudioEngineConfigurationChange, object: engine)
+        nc.addObserver(self, selector: #selector(routeChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
     }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
-    private var speaker = true
-
-    func start(speaker: Bool) throws {
+    func start() throws {
         guard !running else { return }
-        self.speaker = speaker
         let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.playAndRecord, mode: .voiceChat, options: Self.options(speaker: speaker))
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: Self.options(speaker: chosen == nil || chosen == AudioRoutes.speakerId))
         try? session.setPreferredIOBufferDuration(0.01)
         try session.setActive(true)
+        applyChoice()
 
         let input = engine.inputNode
         try? input.setVoiceProcessingEnabled(true)
@@ -69,19 +72,82 @@ final class VoiceEngine {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
+    /// Bluetooth in due modi: con il microfono delle cuffie (profilo delle telefonate) e, per le cuffie che
+    /// sanno solo ascoltare, in alta qualità con il microfono del telefono. iOS preferisce il primo.
     private static func options(speaker: Bool) -> AVAudioSession.CategoryOptions {
-        var o: AVAudioSession.CategoryOptions = [.allowBluetooth, .mixWithOthers]
+        var o: AVAudioSession.CategoryOptions = [.allowBluetooth, .allowBluetoothA2DP, .mixWithOthers]
         if speaker { o.insert(.defaultToSpeaker) }
         return o
     }
 
-    /// Vivavoce o auricolare (con le cuffie collegate vanno comunque le cuffie). Con «defaultToSpeaker»
-    /// iOS tornerebbe sempre all'altoparlante: l'opzione va tolta, non basta l'override.
-    func setSpeaker(_ on: Bool) {
-        speaker = on
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: Self.options(speaker: on))
-        try? session.overrideOutputAudioPort(on ? .speaker : .none)
+    // MARK: - Cuffie, auto, iPhone, vivavoce
+
+    /// Le scelte possibili adesso (cuffie collegate prima).
+    var routes: [AudioRoute] {
+        let s = AVAudioSession.sharedInstance()
+        return AudioRoutes.list(inputs: (s.availableInputs ?? []).map(Self.port), outputs: s.currentRoute.outputs.map(Self.port))
+    }
+
+    /// Quella in uso adesso.
+    var currentRoute: AudioRoute? {
+        let r = AVAudioSession.sharedInstance().currentRoute
+        let list = routes
+        let id = AudioRoutes.current(input: r.inputs.first.map(Self.port), output: r.outputs.first.map(Self.port), in: list)
+        return list.first { $0.id == id }
+    }
+
+    /// Sceglie dove sentire e da dove parlare. Le cuffie Bluetooth si scelgono dal loro microfono:
+    /// iOS porta lì anche l'audio.
+    func select(_ route: AudioRoute) {
+        chosen = route.id
+        applyChoice()
+        onRouteChange?()
+    }
+
+    private func applyChoice() {
+        let s = AVAudioSession.sharedInstance()
+        let inputs = s.availableInputs ?? []
+        let builtIn = inputs.first { $0.portType == .builtInMic }
+        switch chosen {
+        case nil:
+            return
+        case AudioRoutes.speakerId?:
+            try? s.setCategory(.playAndRecord, mode: .voiceChat, options: Self.options(speaker: true))
+            try? s.setPreferredInput(builtIn)
+            try? s.overrideOutputAudioPort(.speaker)
+        case AudioRoutes.receiverId?:
+            try? s.setCategory(.playAndRecord, mode: .voiceChat, options: Self.options(speaker: false))
+            try? s.setPreferredInput(builtIn)
+            try? s.overrideOutputAudioPort(.none)
+        case let id?:
+            try? s.setCategory(.playAndRecord, mode: .voiceChat, options: Self.options(speaker: false))
+            try? s.overrideOutputAudioPort(.none)
+            if let port = inputs.first(where: { $0.uid == id }) {
+                try? s.setPreferredInput(port)
+            } else if s.currentRoute.outputs.contains(where: { $0.uid == id }) {
+                // Cuffie solo per ascoltare: il microfono resta quello del telefono
+                try? s.setPreferredInput(builtIn)
+            } else {
+                chosen = nil   // non c'è più (staccata): decide iOS
+            }
+        }
+    }
+
+    private static func port(_ p: AVAudioSessionPortDescription) -> AudioPort {
+        let kind: AudioPort.Kind
+        switch p.portType {
+        case .builtInMic: kind = .builtInMic
+        case .builtInReceiver: kind = .receiver
+        case .builtInSpeaker: kind = .speaker
+        case .bluetoothHFP: kind = .bluetooth
+        case .bluetoothA2DP, .bluetoothLE: kind = .bluetoothListen
+        case .headsetMic: kind = .wiredHeadset
+        case .headphones: kind = .headphones
+        case .carAudio: kind = .car
+        case .usbAudio: kind = .usb
+        default: kind = .other
+        }
+        return AudioPort(kind: kind, uid: p.uid, name: p.portName)
     }
 
     private func capture(_ buffer: AVAudioPCMBuffer) {
@@ -117,10 +183,27 @@ final class VoiceEngine {
             guard self.running else { return }
             self.running = false
             do {
-                try self.start(speaker: self.speaker)
+                try self.start()
             } catch {
                 self.onStopped?()
             }
+        }
+    }
+}
+
+extension VoiceEngine {
+    @objc fileprivate func routeChanged(_ n: Notification) {
+        let raw = n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+        let reason = raw.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:))
+        DispatchQueue.main.async {
+            // Cuffie scelte a mano e poi staccate: si torna a quello che decide iOS
+            if reason == .oldDeviceUnavailable, let c = self.chosen, c != AudioRoutes.speakerId, c != AudioRoutes.receiverId,
+               !self.routes.contains(where: { $0.id == c }) {
+                self.chosen = nil
+            }
+            // Cuffie appena collegate: vincono loro, come in una telefonata
+            if reason == .newDeviceAvailable { self.chosen = nil }
+            self.onRouteChange?()
         }
     }
 }

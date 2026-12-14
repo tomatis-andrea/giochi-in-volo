@@ -201,3 +201,66 @@ final class CallCoreTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(CallPacket.self, from: JSONEncoder().encode(p)), p)
     }
 }
+
+final class AudioRoutesTests: XCTestCase {
+    private let mic = AudioPort(kind: .builtInMic, uid: "mic", name: "Microfono iPhone")
+    private let receiver = AudioPort(kind: .receiver, uid: "rcv", name: "Ricevitore")
+    private let speaker = AudioPort(kind: .speaker, uid: "spk", name: "Altoparlante")
+
+    func testOnlyThePhone() {
+        let routes = AudioRoutes.list(inputs: [mic], outputs: [speaker])
+        XCTAssertEqual(routes.map(\.id), [AudioRoutes.receiverId, AudioRoutes.speakerId])
+        XCTAssertEqual(AudioRoutes.current(input: mic, output: speaker, in: routes), AudioRoutes.speakerId)
+        XCTAssertEqual(AudioRoutes.current(input: mic, output: receiver, in: routes), AudioRoutes.receiverId)
+    }
+
+    func testAirPodsComeFirstAndAreActive() {
+        let airIn = AudioPort(kind: .bluetooth, uid: "AA:BB-tsco", name: "AirPods Pro di Andrea")
+        let airOut = AudioPort(kind: .bluetooth, uid: "AA:BB-tsco", name: "AirPods Pro di Andrea")
+        let routes = AudioRoutes.list(inputs: [mic, airIn], outputs: [airOut])
+        XCTAssertEqual(routes.map(\.id), ["AA:BB-tsco", AudioRoutes.receiverId, AudioRoutes.speakerId])
+        XCTAssertEqual(routes[0].icon, "airpodspro")
+        XCTAssertTrue(routes[0].isExternal)
+        XCTAssertEqual(AudioRoutes.current(input: airIn, output: airOut, in: routes), "AA:BB-tsco")
+        // Sceglie il vivavoce: le cuffie restano in elenco per tornarci
+        let later = AudioRoutes.list(inputs: [mic, airIn], outputs: [speaker])
+        XCTAssertEqual(later.count, 3)
+        XCTAssertEqual(AudioRoutes.current(input: mic, output: speaker, in: later), AudioRoutes.speakerId)
+    }
+
+    func testSameHeadphonesWithDifferentIdsAppearOnce() {
+        let btIn = AudioPort(kind: .bluetooth, uid: "11:22-tsco", name: "Cuffie Sony")
+        let btOut = AudioPort(kind: .bluetoothListen, uid: "11:22-tacl", name: "Cuffie Sony")
+        let routes = AudioRoutes.list(inputs: [mic, btIn], outputs: [btOut])
+        XCTAssertEqual(routes.filter { $0.kind == .bluetooth }.count, 1)
+        XCTAssertEqual(routes.first?.icon, "headphones")
+        XCTAssertEqual(AudioRoutes.current(input: btIn, output: btOut, in: routes), "11:22-tsco")
+    }
+
+    func testListenOnlyHeadphonesUseThePhoneMicrophone() {
+        let out = AudioPort(kind: .bluetoothListen, uid: "cc-a2dp", name: "Cassa Bluetooth")
+        let routes = AudioRoutes.list(inputs: [mic], outputs: [out])
+        XCTAssertEqual(routes.map(\.id), ["cc-a2dp", AudioRoutes.receiverId, AudioRoutes.speakerId])
+        XCTAssertEqual(AudioRoutes.current(input: mic, output: out, in: routes), "cc-a2dp")
+    }
+
+    func testWiredHeadsetHidesTheEarpiece() {
+        let wIn = AudioPort(kind: .wiredHeadset, uid: "wired-mic", name: "Microfono cuffie")
+        let wOut = AudioPort(kind: .headphones, uid: "wired-out", name: "Cuffie")
+        let routes = AudioRoutes.list(inputs: [mic, wIn], outputs: [wOut])
+        XCTAssertEqual(routes.map(\.id), ["wired-mic", AudioRoutes.speakerId])
+        XCTAssertEqual(routes[0].name, "Cuffie col filo")
+        XCTAssertEqual(AudioRoutes.current(input: wIn, output: wOut, in: routes), "wired-mic")
+        // Cuffie col filo senza microfono
+        let plain = AudioRoutes.list(inputs: [mic], outputs: [wOut])
+        XCTAssertEqual(plain.map(\.id), ["wired-out", AudioRoutes.speakerId])
+    }
+
+    func testCarAndNoRoute() {
+        let car = AudioPort(kind: .car, uid: "car", name: "")
+        let routes = AudioRoutes.list(inputs: [mic, car], outputs: [car])
+        XCTAssertEqual(routes.first?.name, "Auto")
+        XCTAssertEqual(routes.first?.icon, "car.fill")
+        XCTAssertNil(AudioRoutes.current(input: nil, output: nil, in: routes))
+    }
+}

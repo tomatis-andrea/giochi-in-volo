@@ -79,6 +79,7 @@ struct CallBar: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
+                if call.routes.count > 1 { RouteMenu(call: call, size: 36, onGreen: true) }
                 RoundIcon(system: call.muted ? "mic.slash.fill" : "mic.fill", background: call.muted ? .white : .white.opacity(0.22),
                           foreground: call.muted ? .red : .white, label: call.muted ? "Accendi il microfono" : "Spegni il microfono") {
                     call.toggleMute()
@@ -179,8 +180,11 @@ struct CallSheet: View {
                 HStack(spacing: 34) {
                     control(call.muted ? "mic.slash.fill" : "mic.fill", call.muted ? "Microfono spento" : "Microfono",
                             active: call.muted, tint: .red) { call.toggleMute() }
-                    control(call.speaker ? "speaker.wave.3.fill" : "iphone", call.speaker ? "Vivavoce" : "Auricolare",
-                            active: call.speaker, tint: callGreen) { call.toggleSpeaker() }
+                    VStack(spacing: 6) {
+                        RouteMenu(call: call, size: 62)
+                        Text(call.route?.name ?? "Audio").font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            .frame(maxWidth: 90)
+                    }
                     control("phone.down.fill", "Esci", active: true, tint: .red) {
                         call.leave()
                         dismiss()
@@ -297,5 +301,35 @@ struct CallOverlay: View {
         } message: {
             Text("Per parlare in chiamata consenti il microfono in Impostazioni → Giochi in volo.")
         }
+    }
+}
+
+/// Scelta di dove sentire e da dove parlare: AirPods e altre cuffie, auto, iPhone all'orecchio, vivavoce.
+struct RouteMenu: View {
+    @ObservedObject var call: CallManager
+    var size: CGFloat = 62
+    var onGreen = false
+
+    var body: some View {
+        let icon = call.route?.icon ?? "speaker.wave.2.fill"
+        let external = call.route?.isExternal ?? false
+        Menu {
+            Picker("Audio", selection: Binding(get: { call.route?.id ?? "" },
+                                               set: { id in if let r = call.routes.first(where: { $0.id == id }) { call.selectRoute(r) } })) {
+                ForEach(call.routes) { r in
+                    Label(r.name, systemImage: r.icon).tag(r.id)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            Image(systemName: icon)
+                .font(.system(size: size * 0.4, weight: .semibold))
+                .foregroundStyle(onGreen ? .white : external ? .white : .primary)
+                .frame(width: size, height: size)
+                .background(Circle().fill(onGreen ? Color.white.opacity(0.22) : external ? callGreen : Color(.systemGray5)))
+                .frame(width: max(44, size), height: max(44, size))
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Audio: \(call.route?.name ?? "scegli")")
     }
 }

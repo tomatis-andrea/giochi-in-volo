@@ -16,7 +16,9 @@ final class CallManager: ObservableObject {
     /// Nomi di chi è in chiamata, per conversazione (per l'avviso «Chiamata in corso»)
     @Published private(set) var activeNames: [String: [String]] = [:]
     @Published private(set) var muted = false
-    @Published private(set) var speaker = true
+    /// Dove si sente e da dove si parla: scelte possibili e quella in uso
+    @Published private(set) var routes: [AudioRoute] = []
+    @Published private(set) var route: AudioRoute?
     @Published var incoming: Incoming?
     @Published var micDenied = false
     /// Foglio con tutti i presenti (aperto toccando la barra verde)
@@ -66,6 +68,7 @@ final class CallManager: ObservableObject {
         let e = engine ?? VoiceEngine(mixer: core.mixer)
         e.onCapture = { [weak self] samples in self?.core.capture(samples) }
         e.onStopped = { [weak self] in self?.leave() }
+        e.onRouteChange = { [weak self] in self?.refreshRoutes() }
         engine = e
         core.join(conv)
         self.conv = conv
@@ -75,13 +78,14 @@ final class CallManager: ObservableObject {
         muted = false
         core.muted = false
         do {
-            try e.start(speaker: speaker)
+            try e.start()
             Haptics.success()
         } catch {
             // Senza audio (microfono occupato, simulatore): si resta in chiamata ma non si parla
             failed = true
         }
         Sound.shared.audioSessionChanged()
+        refreshRoutes()
         refresh()
     }
 
@@ -103,10 +107,24 @@ final class CallManager: ObservableObject {
         refresh()
     }
 
-    func toggleSpeaker() {
-        speaker.toggle()
-        engine?.setSpeaker(speaker)
+    func selectRoute(_ r: AudioRoute) {
+        if let engine, engine.running {
+            engine.select(r)
+        } else {
+            route = r   // prova senza audio (screenshot)
+        }
         Haptics.tap()
+    }
+
+    private func refreshRoutes() {
+        guard let engine, engine.running else { return }
+        let list = engine.routes, now = engine.currentRoute
+        if list != routes { routes = list }
+        if now != route {
+            // Cuffie appena collegate o staccate: un tocco leggero per dire che l'audio si è spostato
+            if route != nil, now?.isExternal != route?.isExternal { Haptics.tap() }
+            route = now
+        }
     }
 
     private func stopAudio() {
@@ -130,6 +148,10 @@ final class CallManager: ObservableObject {
     /// Chiamata finta, senza audio: gli altri «ci sono» e il primo parla. Solo per gli screenshot.
     func showDemo(conv: String, others: [(id: String, name: String)], joined: Bool, sheet: Bool = false) {
         demo = (conv, others)
+        routes = [AudioRoute(id: "demo-airpods", name: "AirPods Pro di Andrea", kind: .bluetooth),
+                  AudioRoute(id: AudioRoutes.receiverId, name: "iPhone", kind: .receiver),
+                  AudioRoute(id: AudioRoutes.speakerId, name: "Vivavoce", kind: .speaker)]
+        route = routes.first
         feedDemo()
         if joined {
             core.join(conv)
