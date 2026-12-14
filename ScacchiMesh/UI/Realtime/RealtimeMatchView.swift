@@ -61,7 +61,6 @@ struct RealtimeMatchView: View {
         .defersSystemGestures(on: .all)
         .onAppear {
             Orientation.lock(.landscape)
-            UIApplication.shared.isIdleTimerDisabled = true
             Sound.shared.start()
         }
         .onDisappear {

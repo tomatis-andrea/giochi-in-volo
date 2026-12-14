@@ -14,6 +14,8 @@ final class CallSyncTests: XCTestCase {
 
     func testCallOverNetwork() { call([.network]) }
     func testCallOverMultipeer() { call([.multipeer]) }
+    /// Come sul telefono vero: tutti e due i canali accesi, la voce parte una volta sola ma arriva.
+    func testCallOverBothChannels() { call([.multipeer, .network]) }
 
     private func call(_ transports: Set<Mesh.Transport>) {
         let room = "call-\(UUID().uuidString.prefix(6))"

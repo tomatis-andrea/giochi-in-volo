@@ -181,6 +181,25 @@ final class CallCoreTests: XCTestCase {
         XCTAssertEqual(sent().filter { $0.audio != nil }.count, 2, "fuori dalla chiamata il microfono non manda niente")
     }
 
+    func testGreenRingsFollowWhoIsTalking() {
+        let a = CallCore(myId: "a", myName: "Andrea"), b = CallCore(myId: "b", myName: "Luca")
+        _ = link([a, b])
+        let t0 = Date()
+        a.join("g", now: t0); b.join("g", now: t0)
+        XCTAssertEqual(b.speaking(now: t0), [], "nessuno parla")
+        a.capture(tone(640), now: t0)
+        XCTAssertEqual(a.speaking(now: t0), ["a"], "io parlo: anello anche su di me")
+        XCTAssertEqual(b.speaking(now: t0.addingTimeInterval(0.1)), ["a"], "Luca vede Andrea che parla")
+        XCTAssertEqual(b.speaking(now: t0.addingTimeInterval(0.6)), [], "smesso di parlare: l'anello si spegne")
+        XCTAssertEqual(a.speaking(now: t0.addingTimeInterval(0.6)), [])
+        a.muted = true
+        a.capture(tone(640), now: t0.addingTimeInterval(1))
+        XCTAssertEqual(a.speaking(now: t0.addingTimeInterval(1)), [], "microfono spento: niente anello")
+        XCTAssertEqual(b.speaking(now: t0.addingTimeInterval(1)), [])
+        b.leave()
+        XCTAssertEqual(b.speaking(), [], "fuori dalla chiamata")
+    }
+
     func testOnlyMembersHearAndSilentPhonesDropOut() {
         let a = CallCore(myId: "a", myName: "Andrea"), b = CallCore(myId: "b", myName: "Luca")
         _ = link([a, b])

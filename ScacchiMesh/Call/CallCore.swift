@@ -111,6 +111,17 @@ final class CallCore {
     var activeConversations: Set<String> { locked { roster.activeConversations } }
     var microphoneLevel: Float { locked { myLevel } }
 
+    /// Chi sta parlando adesso nella mia chiamata (per gli anelli verdi): gli altri dall'ultimo pezzo di
+    /// voce arrivato, io dal volume del microfono (solo se è acceso).
+    func speaking(now: Date = Date()) -> Set<String> {
+        locked {
+            guard let c = _conv else { return [] }
+            var ids = Set(roster.participants(c).filter { $0.id != myId && $0.isSpeaking(now) }.map(\.id))
+            if !_muted && myLevel >= VoiceC.silence && now.timeIntervalSince(lastLoud) < 0.45 { ids.insert(myId) }
+            return ids
+        }
+    }
+
     @discardableResult
     private func locked<T>(_ f: () -> T) -> T {
         lock.lock()

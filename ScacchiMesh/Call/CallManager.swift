@@ -24,8 +24,8 @@ final class CallManager: ObservableObject {
     /// Foglio con tutti i presenti (aperto toccando la barra verde)
     @Published var sheetOpen = false
     @Published private(set) var failed = false
-    /// Aggiornato 5 volte al secondo: per gli anelli di chi parla.
-    @Published private(set) var now = Date()
+    /// Chi parla adesso (cambia solo quando qualcuno comincia o smette: niente ridisegni inutili)
+    @Published private(set) var speaking: Set<String> = []
 
     /// C'è una chiamata aperta su questo telefono (lo guardano suoni dei giochi e vocali).
     private(set) static var busy = false
@@ -41,6 +41,7 @@ final class CallManager: ObservableObject {
         core = CallCore(myId: myId, myName: myName)
         core.onEvent = { [weak self] e in DispatchQueue.main.async { self?.handle(e) } }
         let t = Timer(timeInterval: 0.2, repeats: true) { [weak self] _ in self?.tick() }
+        t.tolerance = 0.05   // iOS può accorpare i risvegli con quelli di altri timer
         RunLoop.main.add(t, forMode: .common)
         timer = t
     }
@@ -166,21 +167,28 @@ final class CallManager: ObservableObject {
     private func feedDemo() {
         guard let demo else { return }
         for (i, p) in demo.others.enumerated() {
-            let voice = i == 0 ? VoiceCodec.encode([Float](repeating: 0.05, count: VoiceC.packetSamples)) : nil
+            // Luca e Giulia si alternano ogni 2 secondi, per vedere gli anelli che si accendono e si spengono
+            let talking = (ticks / 10) % 2 == i
+            let voice = talking ? VoiceCodec.encode([Float](repeating: 0.05, count: VoiceC.packetSamples)) : nil
             core.receive(CallPacket(from: p.id, name: p.name, conv: demo.conv, seq: ticks, muted: i == 2,
                                     level: voice == nil ? 0 : 0.2, audio: voice))
         }
     }
 
     private func refresh() {
-        if conv != nil { now = Date() }
         let a = core.activeConversations.filter(canJoin)
         if a != active { active = a }
         var names: [String: [String]] = [:]
         for c in a { names[c] = core.participants(c).map(\.name) }
         if names != activeNames { activeNames = names }
+        // L'elenco cambia a ogni pacchetto (ora dell'ultimo «ci sono»): si pubblica solo se cambia
+        // qualcosa che si vede, cioè chi c'è, il nome o il microfono spento
         let list = conv.map { core.participants($0) } ?? []
-        if list != people { people = list }
+        let visible = list.count != people.count
+            || zip(list, people).contains { $0.id != $1.id || $0.name != $1.name || $0.muted != $1.muted }
+        if visible { people = list }
+        let talking = core.speaking()
+        if talking != speaking { speaking = talking }
         if let inc = incoming, !a.contains(inc.conv) { incoming = nil }
     }
 
@@ -199,8 +207,5 @@ final class CallManager: ObservableObject {
     }
 
     /// Anello di chi parla: per me il volume del microfono, per gli altri l'ultimo pacchetto di voce.
-    func isSpeaking(_ p: CallParticipant) -> Bool {
-        if p.id == core.myId { return !muted && core.microphoneLevel >= VoiceC.silence }
-        return p.isSpeaking(now)
-    }
+    func isSpeaking(_ p: CallParticipant) -> Bool { speaking.contains(p.id) }
 }

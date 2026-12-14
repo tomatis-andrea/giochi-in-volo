@@ -17,6 +17,7 @@ shot chiamata-2-avviso-gruppo 7 $DEMO $CALL -giochi.open demo-gruppo
 shot chiamata-3-dentro 7 $DEMO $CALL -giochi.callJoined YES -giochi.open demo-gruppo
 shot chiamata-4-foglio 8 $DEMO $CALL -giochi.callJoined YES -giochi.callSheet YES
 shot chiamata-5-elenco-dentro 7 $DEMO $CALL -giochi.callJoined YES
+video chiamata-video-foglio 6 8 $DEMO $CALL -giochi.callJoined YES -giochi.callSheet YES
 xcrun simctl ui "$SIM" appearance dark
 shot chiamata-7-dentro-scuro 7 $DEMO $CALL -giochi.callJoined YES -giochi.open demo-gruppo
 shot chiamata-8-foglio-scuro 8 $DEMO $CALL -giochi.callJoined YES -giochi.callSheet YES

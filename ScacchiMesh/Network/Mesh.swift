@@ -204,12 +204,18 @@ final class Mesh: NSObject, ObservableObject {
 
     /// Voce e «ci sono» delle chiamate. Solo Wi-Fi tra telefoni: il Bluetooth è troppo lento per la voce.
     /// La voce viaggia senza conferme (un pezzo perso è meglio di un pezzo in ritardo).
+    /// La voce parte una volta sola per telefono (metà radio e metà lavoro per chi riceve): Multipeer
+    /// dove c'è, la rete Wi-Fi solo per gli altri. Il «ci sono» va su tutti e due, per sicurezza.
     func sendCall(_ p: CallPacket) {
-        if transports.contains(.multipeer), !session.connectedPeers.isEmpty,
-           let data = try? JSONEncoder().encode(Packet(state: nil, rt: nil, call: p)) {
-            try? session.send(data, toPeers: session.connectedPeers, with: p.audio == nil ? .reliable : .unreliable)
+        let mpc = transports.contains(.multipeer) ? session.connectedPeers : []
+        if !mpc.isEmpty, let data = try? JSONEncoder().encode(Packet(state: nil, rt: nil, call: p)) {
+            try? session.send(data, toPeers: mpc, with: p.audio == nil ? .reliable : .unreliable)
         }
-        if transports.contains(.network) { net.sendCall(p) }
+        guard transports.contains(.network) else { return }
+        let names = mpc.map(\.displayName)
+        // Due persone con lo stesso nome: non si sa chi è chi, la voce va su tutti e due i canali
+        let skip = p.audio != nil && Set(names).count == names.count ? Set(names) : []
+        net.sendCall(p, skipping: skip)
     }
 
     private func receiveChat(_ p: ChatPacket) {

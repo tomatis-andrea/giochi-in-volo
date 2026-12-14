@@ -22,6 +22,10 @@ struct RootView: View {
             if let call = model.call { CallOverlay(call: call, chat: chat) }
         }
         .onChange(of: chat.totalUnread) { _, _ in model.updateBadge() }
+        // Schermo sempre acceso solo mentre si gioca davvero (partita in tempo reale, o a turni con me
+        // seduto): nel menu e in chat si spegne da solo come al solito
+        .onAppear { updateIdleTimer() }
+        .onChange(of: keepAwake) { _, _ in updateIdleTimer() }
         // Le partite in tempo reale coprono tutto lo schermo, in orizzontale
         .fullScreenCover(isPresented: $showMatch, onDismiss: {
             if mesh.isRealtimeRunning { presentMatch() }
@@ -40,6 +44,14 @@ struct RootView: View {
                 showMatch = false
             }
         }
+    }
+
+    private var keepAwake: Bool {
+        mesh.isRealtimeRunning || (model.tab == .games && mesh.isStarted && mesh.mySeat != nil)
+    }
+
+    private func updateIdleTimer() {
+        UIApplication.shared.isIdleTimerDisabled = keepAwake
     }
 
     private var tabs: some View {

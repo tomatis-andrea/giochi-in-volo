@@ -237,9 +237,10 @@ final class NetLink {
         }
     }
 
-    func sendCall(_ p: CallPacket) {
+    /// `skipping`: nomi già raggiunti da Multipeer (per la voce).
+    func sendCall(_ p: CallPacket, skipping: Set<String> = []) {
         queue.async {
-            for peer in self.peers.values where peer.connection.state == .ready {
+            for peer in self.peers.values where peer.connection.state == .ready && !skipping.contains(peer.name ?? "") {
                 self.send(Wire(call: p), on: peer.connection)
             }
         }

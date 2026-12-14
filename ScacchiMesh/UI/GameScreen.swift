@@ -9,7 +9,6 @@ struct GameScreen: View {
 
     var body: some View {
         NavigationStack { lobby }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .confirmationDialog("Invito a giocare", isPresented: Binding(
             get: { mesh.pendingInvite != nil },
             set: { if !$0 { mesh.pendingInvite = nil } }
