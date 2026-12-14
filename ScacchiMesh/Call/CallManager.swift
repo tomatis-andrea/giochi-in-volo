@@ -13,6 +13,8 @@ final class CallManager: ObservableObject {
     @Published private(set) var conv: String?
     @Published private(set) var people: [CallParticipant] = []
     @Published private(set) var active: Set<String> = []
+    /// Nomi di chi è in chiamata, per conversazione (per l'avviso «Chiamata in corso»)
+    @Published private(set) var activeNames: [String: [String]] = [:]
     @Published private(set) var muted = false
     @Published private(set) var speaker = true
     @Published var incoming: Incoming?
@@ -44,6 +46,7 @@ final class CallManager: ObservableObject {
     deinit { timer?.invalidate() }
 
     func isInCall(_ conv: String) -> Bool { self.conv == conv }
+    /// Ultimo stato letto dal cuore della chiamata (va bene per mostrarlo, non per decidere)
     func participants(_ conv: String) -> [CallParticipant] { core.participants(conv) }
 
     /// Entra nella chiamata di una conversazione (la comincia, se non c'è). Chiede il microfono la prima volta.
@@ -113,6 +116,8 @@ final class CallManager: ObservableObject {
 
     private func tick() {
         ticks += 1
+        // Senza chiamata basta un controllo al secondo; in chiamata 5, per gli anelli di chi parla
+        guard conv != nil || ticks % 5 == 0 else { return }
         feedDemo()
         if ticks % 5 == 0 { core.heartbeat() }
         refresh()
@@ -146,9 +151,12 @@ final class CallManager: ObservableObject {
     }
 
     private func refresh() {
-        now = Date()
+        if conv != nil { now = Date() }
         let a = core.activeConversations.filter(canJoin)
         if a != active { active = a }
+        var names: [String: [String]] = [:]
+        for c in a { names[c] = core.participants(c).map(\.name) }
+        if names != activeNames { activeNames = names }
         let list = conv.map { core.participants($0) } ?? []
         if list != people { people = list }
         if let inc = incoming, !a.contains(inc.conv) { incoming = nil }

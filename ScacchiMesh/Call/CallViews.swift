@@ -31,13 +31,12 @@ struct CallJoinBanner: View {
 
     var body: some View {
         if call.active.contains(convId) && !call.isInCall(convId) {
-            let people = call.participants(convId)
             HStack(spacing: 10) {
                 Image(systemName: "waveform").font(.headline).foregroundStyle(.white)
                     .symbolEffect(.variableColor.iterative, options: .repeating)
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Chiamata in corso").font(.subheadline.bold()).foregroundStyle(.white)
-                    Text(people.map(\.name).joined(separator: ", ")).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
+                    Text((call.activeNames[convId] ?? []).joined(separator: ", ")).font(.caption).foregroundStyle(.white.opacity(0.85)).lineLimit(1)
                 }
                 Spacer()
                 Button("Entra") { call.join(convId) }

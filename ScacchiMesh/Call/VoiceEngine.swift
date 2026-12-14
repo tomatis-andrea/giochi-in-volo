@@ -30,9 +30,7 @@ final class VoiceEngine {
         guard !running else { return }
         self.speaker = speaker
         let session = AVAudioSession.sharedInstance()
-        var options: AVAudioSession.CategoryOptions = [.allowBluetooth, .mixWithOthers]
-        if speaker { options.insert(.defaultToSpeaker) }
-        try session.setCategory(.playAndRecord, mode: .voiceChat, options: options)
+        try session.setCategory(.playAndRecord, mode: .voiceChat, options: Self.options(speaker: speaker))
         try? session.setPreferredIOBufferDuration(0.01)
         try session.setActive(true)
 
@@ -71,10 +69,19 @@ final class VoiceEngine {
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
     }
 
-    /// Vivavoce o auricolare (con le cuffie collegate vanno comunque le cuffie).
+    private static func options(speaker: Bool) -> AVAudioSession.CategoryOptions {
+        var o: AVAudioSession.CategoryOptions = [.allowBluetooth, .mixWithOthers]
+        if speaker { o.insert(.defaultToSpeaker) }
+        return o
+    }
+
+    /// Vivavoce o auricolare (con le cuffie collegate vanno comunque le cuffie). Con «defaultToSpeaker»
+    /// iOS tornerebbe sempre all'altoparlante: l'opzione va tolta, non basta l'override.
     func setSpeaker(_ on: Bool) {
         speaker = on
-        try? AVAudioSession.sharedInstance().overrideOutputAudioPort(on ? .speaker : .none)
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playAndRecord, mode: .voiceChat, options: Self.options(speaker: on))
+        try? session.overrideOutputAudioPort(on ? .speaker : .none)
     }
 
     private func capture(_ buffer: AVAudioPCMBuffer) {
