@@ -69,6 +69,11 @@ final class SnakeEngine: RealtimeEngine {
     struct Food { var x: Double; var y: Double; var v: Int }
 
     let humans: Int
+    var names: [String] = []
+    /// Posti guidati dal computer anche se seduti (anteprime e video automatici).
+    var autopilot: Set<Int> = [] {
+        didSet { for i in snakes.indices { snakes[i].bot = i >= humans || autopilot.contains(i) } }
+    }
     private(set) var snakes: [Snake] = []
     private(set) var food: [Food] = []
     private var changed: [Int: Int] = [:]   // posto → scena in cui è cambiato

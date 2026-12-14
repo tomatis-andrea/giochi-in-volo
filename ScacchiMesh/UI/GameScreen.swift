@@ -8,15 +8,7 @@ struct GameScreen: View {
     @State private var showRules = false
 
     var body: some View {
-        NavigationStack {
-            if mesh.isRealtimeRunning {
-                RealtimeMatchView(mesh: mesh, feed: mesh.feed)
-                    .toolbar(.hidden, for: .navigationBar)
-                    .toolbar(.hidden, for: .tabBar)
-            } else {
-                lobby
-            }
-        }
+        NavigationStack { lobby }
         .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
         .confirmationDialog("Invito a giocare", isPresented: Binding(
             get: { mesh.pendingInvite != nil },
@@ -92,6 +84,7 @@ struct GameScreen: View {
 
     private var hint: String? {
         if !mesh.hasEnoughPlayers {
+            if mesh.state.kind.minPlayers == 1 { return "Tocca «Siediti e gioca»: i posti liberi li prende il computer." }
             return "Servono almeno \(mesh.state.kind.minPlayers) giocatori: toccate «Siediti e gioca»."
         }
         if mesh.state.kind.isRealtime { return mesh.mySeat == nil ? "Siediti per giocare (massimo \(mesh.state.kind.maxPlayers))." : nil }

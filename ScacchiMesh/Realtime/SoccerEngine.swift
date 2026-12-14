@@ -1,213 +1,606 @@
 import Foundation
 
-// Turbo Calcio: il motore che gira sul telefono host.
+// Turbo Calcio: il motore che gira sul telefono host. Campo visto di lato: si guida sul pavimento,
+// si salta, si fa il doppio salto o la capriola, col turbo si vola e, andando abbastanza forte,
+// si guida anche sui muri e sul soffitto. Le macchine che vanno a velocità supersonica fanno
+// esplodere gli avversari che toccano.
+// Coordinate con la y verso l'alto e l'origine in basso a sinistra del campo (porte escluse).
 
 enum SoccerC {
-    static let w = 600.0, h = 900.0, goalW = 200.0, carR = 22.0, ballR = 18.0, matchTime = 120.0
+    static let w = 1800.0, h = 840.0            // campo
+    static let goalH = 300.0, goalD = 170.0     // porte: altezza e profondità
+    static let cornerR = 230.0                  // curve in alto
+    static let ballR = 52.0
+    static let carHalf = 38.0                   // la macchina è una capsula: segmento centrale ± carHalf…
+    static let carR = 24.0                      // …e raggio carR (lunga 124, alta 48)
+    static let gravity = 1900.0, ballGravity = 1250.0
+    static let driveAccel = 1800.0, maxDrive = 1000.0, brake = 2800.0, coast = 420.0
+    static let boostAccel = 2700.0, boostUse = 33.0, maxSpeed = 1850.0, supersonic = 1450.0
+    static let jump = 830.0, doubleJump = 560.0, flipImpulse = 780.0, flipTime = 0.5, airJumpWindow = 1.4
+    static let airTurn = 7.5                    // rotazione in aria, radianti al secondo
+    static let ballMax = 2700.0
+    static let matchTime = 120.0, kickoffTime = 3.0, goalPause = 3.2, demoTime = 2.4
+    static let substeps = 4
+    static let botNames = ["Razzo", "Turbina", "Pistone", "Marmitta"]
+
+    struct Wall { let a: V2, b: V2, n: V2 }
+
+    /// Bordo del campo come poligono chiuso in senso antiorario (n = normale verso l'interno).
+    static let walls: [Wall] = {
+        var pts: [V2] = [V2(-goalD, goalH), V2(-goalD, 0), V2(w + goalD, 0), V2(w + goalD, goalH), V2(w, goalH), V2(w, h - cornerR)]
+        for i in 1...10 {
+            let a = Double(i) / 10 * .pi / 2
+            pts.append(V2(w - cornerR + cornerR * cos(a), h - cornerR + cornerR * sin(a)))
+        }
+        pts.append(V2(cornerR, h))
+        for i in 1...10 {
+            let a = .pi / 2 + Double(i) / 10 * .pi / 2
+            pts.append(V2(cornerR + cornerR * cos(a), h - cornerR + cornerR * sin(a)))
+        }
+        pts.append(V2(0, goalH))
+        return pts.indices.map { i in
+            let a = pts[i], b = pts[(i + 1) % pts.count]
+            return Wall(a: a, b: b, n: (b - a).normalized.perp)
+        }
+    }()
+
+    struct PadSpot { let x: Double; let big: Bool }
+    static let pads = [PadSpot(x: 300, big: true), PadSpot(x: w - 300, big: true),
+                       PadSpot(x: w / 2 - 330, big: false), PadSpot(x: w / 2 + 330, big: false)]
+
+    /// Squadra del posto: 0 Blu (difende la porta di sinistra), 1 Arancio.
+    static func team(_ seat: Int) -> Int { seat % 2 }
 }
 
 struct SoccerFrame: Codable {
-    var c: [[Double]]     // macchine: x, y, angolo, turbo
-    var b: [Double]       // palla: x, y
-    var s: [Int]          // punteggio [blu, arancio]
-    var t: Double         // secondi rimasti
-    var m: String?        // messaggio grande al centro
-    var o: Bool           // finita
-    var ot: Bool          // golden gol
+    var c: [[Double]]   // macchine: x, y, angolo del tetto, verso del muso (1/-1), turbo, stato (bit: 1 a terra, 2 turbo, 4 distrutta, 8 capriola, 16 supersonica)
+    var b: [Double]     // palla: x, y, vx, vy
+    var p: [Int]        // piattaforme del turbo: 1 pronta, 0 già presa
+    var s: [Int]        // punteggio Blu, Arancio
+    var t: Double       // tempo che resta
+    var k: Double       // conto alla rovescia del calcio d'inizio (0 = si gioca)
+    var g: Int          // squadra che ha appena segnato, -1 se nessuna (festa in corso)
+    var h: Int          // tocchi forti alla palla (per suoni ed effetti)
+    var n: Int          // persone in campo (le altre macchine le guida il computer)
+    var m: String?
+    var o: Bool
+    var ot: Bool
 }
 
 final class SoccerEngine: RealtimeEngine {
     struct Car {
-        var x: Double
-        var y: Double
-        var a: Double
-        var vx = 0.0
-        var vy = 0.0
-        var boost = 100.0
+        var team: Int
+        var p: V2
+        var v = V2.zero
+        var phi = Double.pi / 2      // angolo del tetto: π/2 = dritta sul pavimento
+        var face: Double             // 1: il muso è a destra del tetto, -1 a sinistra
+        var omega = 0.0
+        var boost = 34.0
+        var grounded = true
+        var groundN = V2(0, 1)
+        var hasAirJump = false
+        var airJumpLeft = 0.0
+        var flip = 0.0
+        var flipSpin = 0.0
+        var demo = 0.0
+        var boosting = false
+        var upsideDown = 0.0
+        var contactN = V2(0, 1)      // ultima superficie toccata
+        var sinceContact = 1.0       // secondi dall'ultimo contatto
+
+        var up: V2 { V2.dir(phi) }
+        var nose: V2 { let u = up; return V2(u.y, -u.x) * face }
+        var core: (V2, V2) { let d = nose * SoccerC.carHalf; return (p - d, p + d) }
+        var supersonic: Bool { v.len > SoccerC.supersonic }
     }
 
-    let players: Int
+    struct Command { var stick = V2.zero; var boost = false; var jump = false }
+
+    let humans: Int
     var cars: [Car] = []
-    var bx = SoccerC.w / 2, by = SoccerC.h / 2, bvx = 0.0, bvy = 0.0
+    var ball = V2(SoccerC.w / 2, SoccerC.ballR)
+    var ballV = V2.zero
     var score = [0, 0]
     var time = SoccerC.matchTime
+    var kickoff = SoccerC.kickoffTime
+    var goalTimer = 0.0
+    var goalTeam = -1
     var overtime = false
-    var pause = 2.0
-    var msg: String? = "Pronti… via!"
-    var over = false
-
-    init(players: Int) {
-        self.players = max(2, min(4, players))
-        kickoff()
-    }
-
-    static func team(_ i: Int) -> Int { i % 2 }   // 0 = blu (difende in basso), 1 = arancio
-
-    func kickoff() {
-        cars = (0..<players).map { i in
-            let t = SoccerEngine.team(i)
-            let slot = i / 2
-            let teamSize = t == 0 ? (players + 1) / 2 : players / 2
-            let x = teamSize == 1 ? SoccerC.w / 2 : (slot == 0 ? SoccerC.w * 0.3 : SoccerC.w * 0.7)
-            let y = t == 0 ? SoccerC.h * 0.8 : SoccerC.h * 0.2
-            return Car(x: x, y: y, a: t == 0 ? -Double.pi / 2 : Double.pi / 2)
-        }
-        bx = SoccerC.w / 2; by = SoccerC.h / 2; bvx = 0; bvy = 0
-    }
+    var touches = 0
+    var lastTouch = [-1, -1]          // ultimo a toccare la palla per ogni squadra (per dire chi ha segnato)
+    var lastToucher = -1
+    var padCooldown = [Double](repeating: 0, count: SoccerC.pads.count)
+    var message: String?
+    private(set) var over = false
+    var autopilot: Set<Int> = []
+    private var jumps = PressCounter()
+    private var rng: SplitMix
+    private var botReaction: [Double]
+    private var botStart: [Double]
+    private var botStuck: [Double]
+    var names: [String] = []
 
     var isOver: Bool { over }
     var wantsFrame: Bool { true }
 
-    func step(dt: Double, inputs: [Int: RTInput]) {
-        if over { return }
-        if pause > 0 {
-            pause -= dt
-            if pause <= 0 { msg = nil }
-            return
+    init(players: Int, seed: UInt64 = 1) {
+        humans = max(1, min(4, players))
+        rng = SplitMix(state: seed | 1)
+        let total = humans <= 2 ? 2 : 4
+        botReaction = Array(repeating: 0, count: total)
+        botStart = Array(repeating: 0, count: total)
+        botStuck = Array(repeating: 0, count: total)
+        for i in 0..<total {
+            cars.append(Car(team: SoccerC.team(i), p: .zero, face: 1))
         }
-        if !overtime {
-            time -= dt
-            if time <= 0 {
-                time = 0
-                if score[0] != score[1] { finish(); return }
-                overtime = true
-                msg = "Golden gol!"
-                pause = 1.5
-                kickoff()
-                return
-            }
-        }
-        for i in cars.indices { drive(i, inputs[i], dt) }
-        for i in cars.indices { for j in cars.indices where j > i { collideCars(i, j) } }
-        moveBall(dt)
+        resetKickoff()
     }
 
-    private func drive(_ i: Int, _ input: RTInput?, _ dt: Double) {
-        var c = cars[i]
-        let ix = Double(input?.x ?? 0), iy = Double(input?.y ?? 0)
-        let m = min(1, hypot(ix, iy))
-        let boosting = (input?.b ?? false) && c.boost > 1
-        if m > 0.15 {
-            var d = atan2(iy, ix) - c.a
-            while d > Double.pi { d -= 2 * Double.pi }
-            while d < -Double.pi { d += 2 * Double.pi }
-            let turn = 6.0 * dt
-            c.a += max(-turn, min(turn, d))
-        }
-        let throttle = boosting ? 1.0 : (m > 0.15 ? m : 0)
-        let acc = (boosting ? 1500.0 : 800.0) * throttle
-        c.vx += cos(c.a) * acc * dt
-        c.vy += sin(c.a) * acc * dt
-        c.boost = boosting ? max(0, c.boost - 45 * dt) : min(100, c.boost + 12 * dt)
+    func isBot(_ i: Int) -> Bool { i >= humans || autopilot.contains(i) }
 
-        // Aderenza: la macchina va dove punta, non scivola di lato.
-        let fx = cos(c.a), fy = sin(c.a)
-        let fwd = (c.vx * fx + c.vy * fy) * exp(-1.2 * dt)
-        let side = (-c.vx * fy + c.vy * fx) * exp(-7 * dt)
-        c.vx = fwd * fx - side * fy
-        c.vy = fwd * fy + side * fx
-        let maxS = boosting ? 680.0 : 430.0
-        let sp = hypot(c.vx, c.vy)
-        if sp > maxS {
-            let k = max(maxS / sp, exp(-3 * dt))
-            c.vx *= k; c.vy *= k
+    // MARK: Calcio d'inizio
+
+    func resetKickoff() {
+        let w = SoccerC.w
+        for i in cars.indices {
+            let side: Double = cars[i].team == 0 ? -1 : 1
+            let lane = Double(i / 2)
+            cars[i].p = V2(w / 2 + side * (440 + lane * 300), SoccerC.carR + 2)
+            cars[i].v = .zero
+            cars[i].phi = .pi / 2
+            cars[i].face = -side
+            cars[i].omega = 0
+            cars[i].grounded = true
+            cars[i].groundN = V2(0, 1)
+            cars[i].flip = 0
+            cars[i].demo = 0
+            cars[i].boost = max(cars[i].boost, 34)
+            cars[i].hasAirJump = false
         }
-        c.x += c.vx * dt
-        c.y += c.vy * dt
-        let r = SoccerC.carR
-        if c.x < r { c.x = r; c.vx = abs(c.vx) * 0.3 }
-        if c.x > SoccerC.w - r { c.x = SoccerC.w - r; c.vx = -abs(c.vx) * 0.3 }
-        if c.y < r { c.y = r; c.vy = abs(c.vy) * 0.3 }
-        if c.y > SoccerC.h - r { c.y = SoccerC.h - r; c.vy = -abs(c.vy) * 0.3 }
+        ball = V2(w / 2, SoccerC.ballR + 120)
+        ballV = .zero
+        // Il computer non parte sempre nello stesso istante: ogni calcio d'inizio è diverso
+        for i in botStart.indices { botStart[i] = rng.range(0, 0.35) }
+        kickoff = SoccerC.kickoffTime
+        goalTimer = 0
+        goalTeam = -1
+        message = nil
+    }
+
+    // MARK: Passo
+
+    func step(dt: Double, inputs: [Int: RTInput]) {
+        guard !over else { return }
+        for k in padCooldown.indices where padCooldown[k] > 0 { padCooldown[k] = max(0, padCooldown[k] - dt) }
+
+        if kickoff > 0 {
+            kickoff = max(0, kickoff - dt)
+            message = kickoff > 0 ? "\(Int(kickoff.rounded(.up)))" : "VIA!"
+            return
+        }
+        if message == "VIA!" && goalTimer == 0 {
+            viaShown += dt
+            if viaShown > 0.8 { message = nil; viaShown = 0 }
+        }
+
+        var commands: [Command] = []
+        for i in cars.indices {
+            if isBot(i) {
+                commands.append(think(i, dt: dt))
+            } else {
+                let inp = inputs[i] ?? RTInput(p: i)
+                commands.append(Command(stick: inp.stickUp.clamped(1), boost: inp.a, jump: jumps.pressed(i, inp.nb)))
+            }
+        }
+
+        let h = dt / Double(SoccerC.substeps)
+        for sub in 0..<SoccerC.substeps {
+            for i in cars.indices {
+                var cmd = commands[i]
+                if sub > 0 { cmd.jump = false }
+                driveCar(i, cmd, h)
+            }
+            collideCars()
+            if goalTimer == 0 {
+                moveBall(h)
+                for i in cars.indices where cars[i].demo == 0 { hitBall(i) }
+            }
+        }
+        takePads()
+
+        if goalTimer > 0 {
+            goalTimer -= dt
+            if goalTimer <= 0 {
+                goalTimer = 0
+                if over { return }
+                resetKickoff()
+            }
+            return
+        }
+        checkGoal()
+        if goalTimer > 0 { return }
+
+        if !overtime {
+            time = max(0, time - dt)
+            if time == 0 {
+                if score[0] != score[1] { finish() } else { overtime = true; message = "Golden gol!" }
+            }
+        } else if message == "Golden gol!" {
+            viaShown += dt
+            if viaShown > 2 { message = nil; viaShown = 0 }
+        }
+    }
+
+    private var viaShown = 0.0
+
+    private func finish() {
+        over = true
+        message = score[0] > score[1] ? "Vince Blu!" : "Vince Arancio!"
+    }
+
+    // MARK: Macchine
+
+    private func driveCar(_ i: Int, _ cmd: Command, _ dt: Double) {
+        var c = cars[i]
+        if c.demo > 0 {
+            c.demo = max(0, c.demo - dt)
+            if c.demo == 0 { respawn(&c) }
+            cars[i] = c
+            return
+        }
+        c.boosting = false
+
+        if cmd.jump {
+            if c.grounded {
+                c.v += c.groundN * SoccerC.jump
+                c.p += c.groundN * 3
+                c.grounded = false
+                c.hasAirJump = true
+                c.airJumpLeft = SoccerC.airJumpWindow
+            } else if c.hasAirJump && c.airJumpLeft > 0 {
+                c.hasAirJump = false
+                if cmd.stick.len > 0.4 {
+                    let d = cmd.stick.normalized
+                    c.v = V2(c.v.x * 0.7, max(c.v.y, 0) * 0.4) + d * SoccerC.flipImpulse
+                    if d.y < 0.3 { c.v.y = max(c.v.y, 160) }
+                    c.flip = SoccerC.flipTime
+                    let forward = d.x * c.nose.x >= -0.1
+                    c.flipSpin = (forward ? -c.face : c.face) * 2 * .pi / SoccerC.flipTime
+                } else {
+                    c.v += c.up * SoccerC.doubleJump
+                }
+            }
+        }
+
+        if c.grounded {
+            let n = c.groundN
+            var f = V2(n.y, -n.x) * c.face
+            var vt = c.v.dot(f)
+            let vn = c.v.dot(n)
+            let push = cmd.stick.dot(f)
+            if push > 0.25 {
+                if vt < SoccerC.maxDrive { vt = min(SoccerC.maxDrive, vt + SoccerC.driveAccel * push * dt) }
+            } else if push < -0.25 {
+                if vt > 120 {
+                    vt -= SoccerC.brake * dt
+                } else {
+                    // Si gira: il muso passa dall'altra parte
+                    c.face = -c.face
+                    f = -f
+                    vt = -vt + SoccerC.driveAccel * -push * dt
+                }
+            } else {
+                vt -= (vt > 0 ? 1 : -1) * min(abs(vt), SoccerC.coast * dt)
+            }
+            c.v = f * vt + n * vn
+            // Sui muri e sul soffitto si resta attaccati solo andando abbastanza forte
+            if n.y < 0.6 {
+                if abs(vt) > 260 {
+                    c.v -= n * ((max(0, -n.y) * SoccerC.gravity + 420) * dt)
+                } else {
+                    c.v += n * (200 * dt)
+                }
+            }
+        } else if c.flip > 0 {
+            c.flip = max(0, c.flip - dt)
+            c.phi += c.flipSpin * dt
+            if c.flip == 0 { c.omega = 0 }
+        } else if c.sinceContact < 0.08 {
+            // Appoggiata male (di muso, di coda o di lato): si rimette sulle ruote
+            c.airJumpLeft -= dt
+            c.omega = 0
+            c.phi += clamp(angleDiff(c.contactN.angle, c.phi), -14 * dt, 14 * dt)
+        } else {
+            c.airJumpLeft -= dt
+            if cmd.stick.len > 0.3 {
+                let diff = angleDiff(cmd.stick.angle, c.nose.angle)
+                c.omega = clamp(diff * 10, -SoccerC.airTurn, SoccerC.airTurn)
+            } else {
+                c.omega *= pow(0.05, dt)
+            }
+            c.phi += c.omega * dt
+        }
+        c.phi = c.phi.truncatingRemainder(dividingBy: 2 * .pi)
+
+        if cmd.boost && c.boost > 0 {
+            c.v += c.nose * (SoccerC.boostAccel * dt)
+            c.boost = max(0, c.boost - SoccerC.boostUse * dt)
+            c.boosting = true
+        }
+
+        c.v.y -= SoccerC.gravity * dt
+        c.v = c.v.clamped(SoccerC.maxSpeed)
+        c.p += c.v * dt
+        c.sinceContact += dt
+        collideArena(&c, dt)
         cars[i] = c
     }
 
-    private func collideCars(_ i: Int, _ j: Int) {
-        let dx = cars[j].x - cars[i].x, dy = cars[j].y - cars[i].y
-        let dist = hypot(dx, dy), minD = 2 * SoccerC.carR
-        guard dist < minD, dist > 0.001 else { return }
-        let nx = dx / dist, ny = dy / dist
-        let push = (minD - dist) / 2
-        cars[i].x -= nx * push; cars[i].y -= ny * push
-        cars[j].x += nx * push; cars[j].y += ny * push
-        let rel = (cars[i].vx - cars[j].vx) * nx + (cars[i].vy - cars[j].vy) * ny
-        if rel > 0 {
-            cars[i].vx -= nx * rel; cars[i].vy -= ny * rel
-            cars[j].vx += nx * rel; cars[j].vy += ny * rel
+    private func respawn(_ c: inout Car) {
+        let side: Double = c.team == 0 ? -1 : 1
+        c.p = V2(SoccerC.w / 2 + side * 760, SoccerC.carR + 2)
+        c.v = .zero
+        c.phi = .pi / 2
+        c.face = -side
+        c.grounded = true
+        c.groundN = V2(0, 1)
+        c.boost = 34
+        c.flip = 0
+    }
+
+    /// Urti con il bordo: la macchina si appoggia sempre sulle ruote alla superficie che tocca.
+    private func collideArena(_ c: inout Car, _ dt: Double) {
+        var wheels = V2.zero
+        var roofDown = false
+        for _ in 0..<2 {
+            for w in SoccerC.walls {
+                let (a, b) = c.core
+                let (onCar, onWall) = closestBetweenSegments(a, b, w.a, w.b)
+                let d = onCar - onWall
+                let dist = d.len
+                guard dist < SoccerC.carR else { continue }
+                var n = dist > 1e-6 ? d / dist : w.n
+                var depth = SoccerC.carR - dist
+                if n.dot(w.n) < 0 { n = w.n; depth = SoccerC.carR + dist }
+                c.p += n * depth
+                let vn = c.v.dot(n)
+                if vn < 0 { c.v -= n * (vn * 1.02) }
+                c.contactN = n
+                c.sinceContact = 0
+                let align = n.dot(c.up)
+                if align > 0.5 { wheels += n }
+                if align < -0.6 { roofDown = true }
+                // Toccando una superficie il tetto si gira verso l'interno: si atterra sulle ruote
+                if c.flip == 0 {
+                    let diff = angleDiff(n.angle, c.phi)
+                    c.phi += clamp(diff, -12 * dt, 12 * dt)
+                }
+            }
+        }
+        if wheels.len > 0.1 && c.flip == 0 {
+            c.grounded = true
+            c.groundN = wheels.normalized
+            c.hasAirJump = false
+            c.omega = 0
+        } else if c.grounded {
+            // Un attimo di tolleranza: una cunetta non fa perdere il contatto, un salto sì
+            let probe = c.p - c.groundN * (SoccerC.carR + 8)
+            let near = SoccerC.walls.contains { closestOnSegment($0.a, $0.b, probe).dist(probe) < 9 }
+            if !near || c.v.dot(c.groundN) > 200 { c.grounded = false }
+        }
+        c.upsideDown = roofDown ? c.upsideDown + dt : 0
+        if c.upsideDown > 0.35 {
+            // Ribaltata: un saltello e si raddrizza da sola
+            c.v += V2(0, 420)
+            c.phi = .pi / 2
+            c.omega = 0
+            c.upsideDown = 0
         }
     }
 
-    private func moveBall(_ dt: Double) {
-        bvx *= exp(-0.45 * dt)
-        bvy *= exp(-0.45 * dt)
-        bx += bvx * dt
-        by += bvy * dt
-        for i in cars.indices { hitBall(i) }
-        let sp = hypot(bvx, bvy)
-        if sp > 1100 { bvx *= 1100 / sp; bvy *= 1100 / sp }
+    private func collideCars() {
+        for i in cars.indices where cars[i].demo == 0 {
+            for j in cars.indices where j > i && cars[j].demo == 0 {
+                let (a1, b1) = cars[i].core, (a2, b2) = cars[j].core
+                let (pi, pj) = closestBetweenSegments(a1, b1, a2, b2)
+                let d = pi - pj
+                let dist = d.len
+                let minD = SoccerC.carR * 2
+                guard dist < minD else { continue }
+                let n = dist > 1e-6 ? d / dist : V2(0, 1)
+                let overlap = minD - dist
+                cars[i].p += n * (overlap / 2)
+                cars[j].p -= n * (overlap / 2)
+                let vn = (cars[i].v - cars[j].v).dot(n)
+                guard vn < 0 else { continue }
+                // Distruzione: chi arriva a velocità supersonica contro un avversario lo fa esplodere
+                if cars[i].team != cars[j].team {
+                    let iHits = cars[i].v.dot(-n), jHits = cars[j].v.dot(n)
+                    if cars[i].supersonic && cars[i].boosting && iHits > 1300 && iHits > jHits + 400 { demolish(j); continue }
+                    if cars[j].supersonic && cars[j].boosting && jHits > 1300 && jHits > iHits + 400 { demolish(i); continue }
+                }
+                let imp = -(1 + 0.35) * vn / 2
+                cars[i].v += n * imp
+                cars[j].v -= n * imp
+            }
+        }
+    }
 
-        let r = SoccerC.ballR
-        let left = SoccerC.w / 2 - SoccerC.goalW / 2, right = SoccerC.w / 2 + SoccerC.goalW / 2
-        let inMouth = bx > left && bx < right
-        if bx < r { bx = r; bvx = abs(bvx) * 0.85 }
-        if bx > SoccerC.w - r { bx = SoccerC.w - r; bvx = -abs(bvx) * 0.85 }
-        if by < r {
-            if inMouth {
-                bx = min(max(bx, left + r), right - r)
-                if by < -r { goal(0); return }
-            } else { by = r; bvy = abs(bvy) * 0.85 }
+    private func demolish(_ i: Int) {
+        cars[i].demo = SoccerC.demoTime
+        cars[i].v = .zero
+        cars[i].boosting = false
+        demolitions += 1
+    }
+
+    var demolitions = 0
+
+    // MARK: Palla
+
+    private func moveBall(_ dt: Double) {
+        ballV.y -= SoccerC.ballGravity * dt
+        ballV = ballV * pow(0.985, dt)
+        ballV = ballV.clamped(SoccerC.ballMax)
+        ball += ballV * dt
+        var rolling = false
+        for w in SoccerC.walls {
+            let q = closestOnSegment(w.a, w.b, ball)
+            let d = ball - q
+            let dist = d.len
+            guard dist < SoccerC.ballR else { continue }
+            var n = dist > 1e-6 ? d / dist : w.n
+            if n.dot(w.n) < 0 { n = w.n }
+            ball += n * (SoccerC.ballR - dist)
+            let vn = ballV.dot(n)
+            if vn < 0 {
+                let tangent = ballV - n * vn
+                if vn < -120 {
+                    ballV = tangent * 0.97 - n * (vn * 0.72)
+                } else {
+                    ballV = tangent
+                    rolling = true
+                }
+            }
         }
-        if by > SoccerC.h - r {
-            if inMouth {
-                bx = min(max(bx, left + r), right - r)
-                if by > SoccerC.h + r { goal(1); return }
-            } else { by = SoccerC.h - r; bvy = -abs(bvy) * 0.85 }
-        }
+        if rolling { ballV = ballV * pow(0.55, dt) }
     }
 
     private func hitBall(_ i: Int) {
         let c = cars[i]
-        let dx = bx - c.x, dy = by - c.y
-        let dist = hypot(dx, dy), minD = SoccerC.carR + SoccerC.ballR
-        guard dist < minD, dist > 0.001 else { return }
-        let nx = dx / dist, ny = dy / dist
-        bx = c.x + nx * minD
-        by = c.y + ny * minD
-        let rel = (c.vx - bvx) * nx + (c.vy - bvy) * ny
-        if rel > 0 {
-            let j = rel * 1.6 + 60
-            bvx += nx * j; bvy += ny * j
-            cars[i].vx -= nx * rel * 0.25
-            cars[i].vy -= ny * rel * 0.25
+        let (a, b) = c.core
+        let q = closestOnSegment(a, b, ball)
+        let d = ball - q
+        let dist = d.len
+        let minD = SoccerC.carR + SoccerC.ballR
+        guard dist < minD else { return }
+        let n = dist > 1e-6 ? d / dist : c.up
+        ball = q + n * minD
+        let vn = (ballV - c.v).dot(n)
+        guard vn < 0 else { return }
+        let j = -(1 + 0.45) * vn
+        var bonus = (70 + 0.25 * max(0, c.v.dot(n))) * min(1, -vn / 300)
+        if c.flip > 0 { bonus *= 1.7 }
+        ballV += n * (j + bonus)
+        cars[i].v -= n * (j * 0.05)
+        if -vn > 150 { touches += 1 }
+        lastTouch[c.team] = i
+        lastToucher = i
+    }
+
+    private func checkGoal() {
+        var team = -1
+        if ball.x + SoccerC.ballR < 0 { team = 1 }                    // porta di sinistra: segna Arancio
+        if ball.x - SoccerC.ballR > SoccerC.w { team = 0 }            // porta di destra: segna Blu
+        guard team >= 0 else { return }
+        score[team] += 1
+        goalTeam = team
+        goalTimer = SoccerC.goalPause
+        let scorer = lastTouch[team]
+        if lastToucher >= 0 && cars[lastToucher].team != team {
+            message = "Autogol!"
+        } else {
+            message = "GOL di \(scorer >= 0 ? carName(scorer) : (team == 0 ? "Blu" : "Arancio"))!"
+        }
+        if overtime { over = true }
+    }
+
+    private func takePads() {
+        for (k, pad) in SoccerC.pads.enumerated() where padCooldown[k] == 0 {
+            for i in cars.indices where cars[i].demo == 0 && cars[i].boost < 100 {
+                if abs(cars[i].p.x - pad.x) < 70 && cars[i].p.y < 110 {
+                    cars[i].boost = min(100, cars[i].boost + (pad.big ? 100 : 25))
+                    padCooldown[k] = pad.big ? 10 : 4
+                    break
+                }
+            }
         }
     }
 
-    // team = squadra che segna (0 = blu segna in alto)
-    func goal(_ team: Int) {
-        score[team] += 1
-        msg = team == 0 ? "GOL dei Blu!" : "GOL degli Arancio!"
-        if overtime { finish(); return }
-        pause = 2.5
-        kickoff()
+    // MARK: Computer
+
+    /// Guida del computer: si mette dietro la palla rispetto alla porta avversaria e la spinge,
+    /// salta quando la palla è sopra, torna in difesa quando è dalla parte sbagliata.
+    private func think(_ i: Int, dt: Double) -> Command {
+        let c = cars[i]
+        guard c.demo == 0 else { return Command() }
+        if botStart[i] > 0 { botStart[i] -= dt; return Command() }
+        let attack: Double = c.team == 0 ? 1 : -1
+        let ownGoalX = c.team == 0 ? 0.0 : SoccerC.w
+        var cmd = Command()
+        let toBall = ball - c.p
+        let behind = (ball.x - c.p.x) * attack > -20
+        let ballNearOwnGoal = abs(ball.x - ownGoalX) < 520
+
+        var target: V2
+        if behind {
+            target = V2(ball.x - attack * 60, ball.y)
+        } else {
+            // Dalla parte sbagliata: rientra verso la propria porta
+            target = V2(ball.x - attack * 420, SoccerC.carR)
+            if ballNearOwnGoal { target = V2(ownGoalX + attack * 140, SoccerC.carR) }
+        }
+        let dx = target.x - c.p.x
+        botReaction[i] -= dt
+        if c.grounded {
+            let n = c.groundN
+            if n.y > 0.6 {
+                cmd.stick = V2(dx > 0 ? 1 : -1, 0)
+            } else {
+                // Su un muro o sul soffitto: torna giù
+                cmd.stick = V2(0, -1)
+                if n.y < -0.6 { cmd.stick = V2(dx > 0 ? 1 : -1, 0) }
+            }
+            cmd.boost = abs(dx) > 450 && c.boost > 15 && behind
+            let above = toBall.y > 45 && toBall.y < 330 && abs(toBall.x) < 150 + abs(ballV.x) * 0.15
+            // Bloccato contro qualcuno: salta per liberarsi
+            botStuck[i] = abs(c.v.x) < 120 ? botStuck[i] + dt : 0
+            if (above && behind || botStuck[i] > 0.7) && botReaction[i] <= 0 {
+                cmd.jump = true
+                botReaction[i] = 0.7 + rng.range(0, 0.5)
+                botStuck[i] = 0
+            }
+        } else {
+            // In aria punta il muso alla palla; capriola per colpirla quando è vicina
+            cmd.stick = toBall.normalized
+            cmd.boost = behind && toBall.len < 500 && toBall.y > 0 && c.boost > 10
+            if c.hasAirJump && c.airJumpLeft < SoccerC.airJumpWindow - 0.18 && toBall.len < 210 && behind {
+                cmd.jump = true
+                cmd.stick = V2(attack, toBall.y > 40 ? 0.6 : 0).normalized
+            }
+        }
+        return cmd
     }
 
-    private func finish() {
-        over = true
-        if score[0] == score[1] { msg = "Pareggio!" } else { msg = score[0] > score[1] ? "Vincono i Blu!" : "Vincono gli Arancio!" }
+    // MARK: Scena e risultato
+
+    func carName(_ i: Int) -> String {
+        if i < humans { return playerName(names, i) }
+        return SoccerC.botNames[(i - humans) % SoccerC.botNames.count]
     }
+
 
     func frameData() -> Data {
-        encodeFrame(SoccerFrame(c: cars.map { [round1($0.x), round1($0.y), (($0.a * 100).rounded() / 100), round1($0.boost)] },
-                           b: [round1(bx), round1(by)], s: score, t: round1(time), m: msg, o: over, ot: overtime))
+        let c = cars.map { car -> [Double] in
+            var flags = 0
+            if car.grounded { flags |= 1 }
+            if car.boosting { flags |= 2 }
+            if car.demo > 0 { flags |= 4 }
+            if car.flip > 0 { flags |= 8 }
+            if car.supersonic { flags |= 16 }
+            return [round1(car.p.x), round1(car.p.y), round2(car.phi), car.face, round1(car.boost), Double(flags)]
+        }
+        return encodeFrame(SoccerFrame(c: c, b: [round1(ball.x), round1(ball.y), round1(ballV.x), round1(ballV.y)],
+                                       p: padCooldown.map { $0 == 0 ? 1 : 0 }, s: score, t: round1(time), k: round1(kickoff),
+                                       g: goalTimer > 0 ? goalTeam : -1, h: touches, n: humans, m: message, o: over, ot: overtime))
     }
 
     func result(names: [String]) -> String {
-        func team(_ t: Int) -> String {
-            (0..<players).filter { SoccerEngine.team($0) == t }.map { playerName(names, $0) }.joined(separator: " e ")
+        self.names = names
+        let team = { (t: Int) in
+            self.cars.indices.filter { self.cars[$0].team == t }.map { self.carName($0) }.joined(separator: " e ")
         }
-        let line = "Blu \(score[0]) – \(score[1]) Arancio"
-        if score[0] == score[1] { return "Pareggio! \(line)" }
+        if score[0] == score[1] { return "Pareggio \(score[0]) a \(score[1])" }
         let w = score[0] > score[1] ? 0 : 1
-        return "Vince \(team(w))! \(line)"
+        return "Vince \(team(w)) \(max(score[0], score[1])) a \(min(score[0], score[1]))"
     }
 }

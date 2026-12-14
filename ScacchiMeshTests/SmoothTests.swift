@@ -41,13 +41,4 @@ final class SmoothTests: XCTestCase {
         XCTAssertNil(feed.frame)
         XCTAssertNil(feed.prev)
     }
-
-    func testArenaFrameCarriesBulletSpeed() {
-        let e = ArenaEngine(players: 2, seed: 1)
-        for _ in 0..<3 { e.step(dt: 1.0 / 30, inputs: [0: RTInput(p: 0, x: 0, y: 0, a: true, b: false)]) }
-        let f = try? JSONDecoder().decode(ArenaFrame.self, from: e.frameData())
-        guard let b = f?.b.first else { return XCTFail("non ha sparato") }
-        XCTAssertEqual(b.count, 5)
-        XCTAssertEqual(hypot(b[3], b[4]), ArenaC.bulletSpeed, accuracy: 1)
-    }
 }

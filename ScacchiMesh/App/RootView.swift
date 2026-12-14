@@ -19,5 +19,13 @@ struct RootView: View {
                 .tag(AppModel.Tab.games)
         }
         .onChange(of: chat.totalUnread) { _, _ in model.updateBadge() }
+        // Le partite in tempo reale coprono tutto lo schermo, in orizzontale
+        .fullScreenCover(isPresented: Binding(get: { mesh.isRealtimeRunning }, set: { _ in })) {
+            RealtimeMatchView(mesh: mesh)
+        }
+        .onChange(of: mesh.isRealtimeRunning) { _, running in
+            Orientation.lock(running ? .landscape : .portrait)
+            if running { model.tab = .games }
+        }
     }
 }
