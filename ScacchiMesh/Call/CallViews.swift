@@ -89,7 +89,7 @@ struct CallBar: View {
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 4)
-            .background(callGreen.gradient.ignoresSafeArea(edges: .top))
+            .background(Rectangle().fill(callGreen.gradient).ignoresSafeArea(edges: .top))
             .sheet(isPresented: $call.sheetOpen) { CallSheet(call: call, chat: chat) }
         }
     }
