@@ -121,7 +121,7 @@ struct ChatThreadView: View {
         .alert("Microfono non disponibile", isPresented: $recorder.denied) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Per mandare messaggi vocali consenti il microfono in Impostazioni → Giochi in volo.")
+            Text("Per mandare messaggi vocali consenti il microfono in Impostazioni → A bordo.")
         }
         .alert("Sei in chiamata", isPresented: $recorder.busyInCall) {
             Button("OK", role: .cancel) {}

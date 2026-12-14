@@ -67,7 +67,7 @@ struct GameScreen: View {
                 }
                 .padding()
             }
-            .navigationTitle("Giochi in volo")
+            .navigationTitle("Giochi")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

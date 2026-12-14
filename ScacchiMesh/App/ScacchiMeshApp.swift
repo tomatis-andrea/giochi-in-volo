@@ -77,7 +77,7 @@ struct SetupView: View {
                 }
                 .disabled(draftName.trimmingCharacters(in: .whitespaces).isEmpty)
             }
-            .navigationTitle("Giochi in volo")
+            .navigationTitle("A bordo")
             .onAppear { draftRoom = room }
         }
     }

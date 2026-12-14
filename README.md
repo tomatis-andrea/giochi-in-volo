@@ -1,4 +1,6 @@
-# Giochi in volo
+# A bordo
+
+<img src="ScacchiMesh/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="120" alt="Icona di A bordo">
 
 App per iPhone per giocare e chattare con gli amici **senza internet** (in aereo, in modalità aereo con Wi‑Fi e Bluetooth accesi): i telefoni vicini si collegano tra loro e si passano mosse, partite e messaggi.
 
@@ -40,3 +42,4 @@ ScacchiMeshTests/   regole, motori, chat, sincronizzazione tra due "telefoni" ne
 - **Effetti sonori** sintetizzati all'avvio in `UI/Scenes/Sound.swift` (nessun file audio).
 - **Anteprima veloce:** un push sul ramo `anteprima` compila solo per il simulatore e fa screenshot delle partite giocate dal computer (`scripts/anteprima-giochi.sh`).
 - **Colori e vibrazioni** si cambiano solo in `UI/Theme.swift`.
+- **Icona** disegnata da `scripts/icona.py` (aereo sul cielo al tramonto, tre telefoni collegati).

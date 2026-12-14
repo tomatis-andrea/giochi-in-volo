@@ -299,7 +299,7 @@ struct CallOverlay: View {
         .alert("Microfono non disponibile", isPresented: $call.micDenied) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Per parlare in chiamata consenti il microfono in Impostazioni → Giochi in volo.")
+            Text("Per parlare in chiamata consenti il microfono in Impostazioni → A bordo.")
         }
     }
 }
