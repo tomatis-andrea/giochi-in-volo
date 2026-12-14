@@ -19,16 +19,19 @@ struct RealtimeMatchView: View {
     init(mesh: Mesh) {
         let kind = mesh.state.kind
         _mesh = ObservedObject(wrappedValue: mesh)
-        _controls = StateObject(wrappedValue: GameControls(scheme: kind.controlScheme))
-        _stage = StateObject(wrappedValue: SceneBox(Self.makeScene(mesh)))
+        let controls = GameControls(scheme: kind.controlScheme)
+        _controls = StateObject(wrappedValue: controls)
+        _stage = StateObject(wrappedValue: SceneBox(Self.makeScene(mesh, controls: controls)))
         self.kind = kind
         seat = mesh.mySeat
         names = mesh.state.players
     }
 
-    private static func makeScene(_ mesh: Mesh) -> GameScene3D? {
+    private static func makeScene(_ mesh: Mesh, controls: GameControls) -> GameScene3D? {
         switch mesh.state.kind {
         case .soccer: return SoccerScene(feed: mesh.feed, seat: mesh.mySeat, names: mesh.state.players)
+        case .arena: return ArenaScene(feed: mesh.feed, seat: mesh.mySeat, names: mesh.state.players, controls: controls)
+        case .trails: return TrailsScene(feed: mesh.feed, seat: mesh.mySeat)
         default: return nil
         }
     }
@@ -43,10 +46,12 @@ struct RealtimeMatchView: View {
                     SnakeField(feed: mesh.feed, mySeat: seat, names: names)
                 }
                 if seat != nil { TouchPad(controls: controls) }
-                hud
+                hud(geo.safeAreaInsets)
                 topBar(geo.safeAreaInsets)
                 if stale { waiting }
             }
+            .onAppear { layout(geo) }
+            .onChange(of: geo.size) { _, _ in layout(geo) }
         }
         .ignoresSafeArea()
         .statusBarHidden(true)
@@ -69,11 +74,20 @@ struct RealtimeMatchView: View {
         }
     }
 
+    private func layout(_ geo: GeometryProxy) {
+        let e = geo.safeAreaInsets
+        controls.setLayout(size: geo.size, insets: UIEdgeInsets(top: e.top, left: e.leading, bottom: e.bottom, right: e.trailing))
+    }
+
     @ViewBuilder
-    private var hud: some View {
+    private func hud(_ insets: EdgeInsets) -> some View {
         switch kind {
         case .soccer:
             SoccerHUD(feed: mesh.feed, controls: controls, seat: seat)
+        case .arena:
+            ArenaHUD(feed: mesh.feed, controls: controls, seat: seat, names: names, insets: insets)
+        case .trails:
+            TrailsHUD(feed: mesh.feed, controls: controls, seat: seat, names: names)
         default:
             if seat != nil { ControlsOverlay(controls: controls) }
         }
@@ -121,88 +135,6 @@ extension GameKind {
         case .arena: return .brawl
         case .trails: return .swipe
         default: return .steer
-        }
-    }
-}
-
-// MARK: - Scritte di Turbo Calcio
-
-struct SoccerHUD: View {
-    @ObservedObject var feed: RTFeed
-    @ObservedObject var controls: GameControls
-    let seat: Int?
-
-    var body: some View {
-        let f = decodeFrame(SoccerFrame.self, feed.frame)
-        let boost = seat.flatMap { s in f.flatMap { s < $0.c.count ? $0.c[s][4] : nil } }
-        ZStack {
-            if let f {
-                VStack {
-                    scoreboard(f)
-                    Spacer()
-                }
-                .padding(.top, 8)
-                if let m = f.m { banner(m, f) }
-            }
-            if seat != nil { ControlsOverlay(controls: controls, boost: boost ?? 0) }
-        }
-        .allowsHitTesting(false)
-    }
-
-    private func scoreboard(_ f: SoccerFrame) -> some View {
-        HStack(spacing: 0) {
-            teamScore(f.s[0], team: 0)
-            Text(f.ot ? "GOLDEN GOL" : clockText(f.t, roundUp: true))
-                .font(.system(size: f.ot ? 13 : 22, weight: .heavy, design: .rounded))
-                .monospacedDigit()
-                .foregroundStyle(f.ot ? Color.yellow : .white)
-                .frame(width: 96, height: 40)
-                .background(Color.black.opacity(0.6))
-            teamScore(f.s[1], team: 1)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.25), lineWidth: 1))
-        .shadow(color: .black.opacity(0.5), radius: 8, y: 3)
-    }
-
-    private func teamScore(_ score: Int, team: Int) -> some View {
-        let color = Color(uiColor: SoccerScene.team(team))
-        return Text("\(score)")
-            .font(.system(size: 28, weight: .black, design: .rounded))
-            .monospacedDigit()
-            .foregroundStyle(.white)
-            .frame(width: 62, height: 40)
-            .background(LinearGradient(colors: [color, color.opacity(0.7)], startPoint: .top, endPoint: .bottom))
-            .contentTransition(.numericText())
-            .animation(.spring(duration: 0.4), value: score)
-    }
-
-    @ViewBuilder
-    private func banner(_ m: String, _ f: SoccerFrame) -> some View {
-        if m.count <= 1 {
-            // Conto alla rovescia del calcio d'inizio
-            Text(m)
-                .font(.system(size: 120, weight: .black, design: .rounded))
-                .foregroundStyle(.white)
-                .shadow(color: .black.opacity(0.6), radius: 10)
-                .id(m)
-                .transition(.scale(scale: 1.8).combined(with: .opacity))
-                .animation(.spring(duration: 0.35), value: m)
-        } else {
-            let color: Color = f.g >= 0 ? Color(uiColor: SoccerScene.team(f.g)) : .black
-            Text(m.uppercased())
-                .font(.system(size: m == "VIA!" ? 88 : 46, weight: .black, design: .rounded))
-                .foregroundStyle(m == "VIA!" ? Color.yellow : .white)
-                .shadow(color: .black.opacity(0.5), radius: 6)
-                .padding(.horizontal, 40)
-                .padding(.vertical, 10)
-                .background(
-                    LinearGradient(colors: [color.opacity(0), color.opacity(m == "VIA!" ? 0 : 0.85), color.opacity(0)],
-                                   startPoint: .leading, endPoint: .trailing)
-                )
-                .id(m)
-                .transition(.scale(scale: 0.6).combined(with: .opacity))
-                .animation(.spring(duration: 0.4, bounce: 0.4), value: m)
         }
     }
 }

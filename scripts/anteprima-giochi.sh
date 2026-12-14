@@ -9,7 +9,6 @@ serie() {
   stop
 }
 
-serie calcio-1v1 '{"gameId":"p1","rev":5,"kind":"soccer","players":["Andrea"],"moves":["start"]}' "5 9 13 18 24"
-serie calcio-2v2 '{"gameId":"p2","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}' "10 16 22 30 40"
-state '{"gameId":"p3","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco","Sara"],"moves":["start"]}'
-video calcio-video 8 20 $AUTO
+serie calcio '{"gameId":"p1","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco"],"moves":["start"]}' "14 20 26 34"
+serie arena '{"gameId":"p2","rev":5,"kind":"arena","players":["Andrea"],"moves":["start"]}' "14 20 27 36"
+serie scie '{"gameId":"p3","rev":5,"kind":"trails","players":["Andrea"],"moves":["start"]}' "14 19 24 30"

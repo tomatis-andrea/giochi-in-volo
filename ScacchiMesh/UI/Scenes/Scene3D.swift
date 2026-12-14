@@ -11,8 +11,8 @@ class GameScene3D: NSObject, SCNSceneRendererDelegate {
     let scene = SCNScene()
     let camera = SCNNode()
     var root: SCNNode { scene.rootNode }
-    /// Larghezza / altezza della vista (per inquadrare il campo).
-    private(set) var aspect: Float = 2.16
+    /// Larghezza / altezza della vista (per inquadrare il campo), aggiornata da `GameSCNView`.
+    var aspect: Float = 2.16
     private var lastTime: TimeInterval = 0
     private var shakeLeft: Float = 0
     private var shakePhase: Float = 0
@@ -35,8 +35,6 @@ class GameScene3D: NSObject, SCNSceneRendererDelegate {
     func renderer(_ renderer: SCNSceneRenderer, updateAtTime time: TimeInterval) {
         let dt = lastTime == 0 ? 1.0 / 60 : min(0.05, max(0.0005, time - lastTime))
         lastTime = time
-        let vp = renderer.currentViewport
-        if vp.height > 0 { aspect = Float(vp.width / vp.height) }
         update(dt: Float(dt))
     }
 
@@ -68,7 +66,8 @@ struct SceneHost: UIViewRepresentable {
     let game: GameScene3D
 
     func makeUIView(context: Context) -> SCNView {
-        let v = SCNView(frame: .zero)
+        let v = GameSCNView(frame: .zero)
+        v.game = game
         v.scene = game.scene
         v.pointOfView = game.camera
         v.delegate = game
@@ -86,6 +85,16 @@ struct SceneHost: UIViewRepresentable {
     static func dismantleUIView(_ v: SCNView, coordinator: ()) {
         v.isPlaying = false
         v.delegate = nil
+    }
+}
+
+/// Vista SceneKit che comunica alla scena le proporzioni dello schermo.
+final class GameSCNView: SCNView {
+    weak var game: GameScene3D?
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        if bounds.height > 0 { game?.aspect = Float(bounds.width / bounds.height) }
     }
 }
 
@@ -305,8 +314,8 @@ enum FX {
 
     /// Coriandoli colorati che ricadono.
     static func confetti(_ colors: [UIColor], count: CGFloat) -> SCNParticleSystem {
-        let p = burst(colors[0], count: count, size: 0.12, life: 3.2, speed: 9, image: Tex.confetti, additive: false, gravity: true)
-        p.particleColorVariation = SCNVector4(0.5, 0.3, 0.3, 0)
+        let p = burst(colors[0], count: count, size: 0.07, life: 3.2, speed: 9, image: Tex.confetti, additive: false, gravity: true)
+        p.particleColorVariation = SCNVector4(0.08, 0.15, 0.25, 0)
         p.particleAngularVelocity = 500
         p.particleAngularVelocityVariation = 400
         p.dampingFactor = 1.6

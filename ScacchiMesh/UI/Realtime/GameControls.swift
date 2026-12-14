@@ -32,7 +32,10 @@ final class GameControls: ObservableObject {
     @Published private(set) var aim = Stick()
     @Published private(set) var superAim = Stick()
     @Published private(set) var held: Set<Button> = []
-    @Published private(set) var size = CGSize(width: 800, height: 375)
+    @Published private(set) var size: CGSize = {
+        let b = UIScreen.main.bounds.size
+        return CGSize(width: max(b.width, b.height), height: min(b.width, b.height))
+    }()
     @Published private(set) var insets = UIEdgeInsets.zero
     private(set) var heading = CGVector(dx: 1, dy: 0)
     private(set) var swipeDir = CGVector(dx: 1, dy: 0)
@@ -320,7 +323,7 @@ struct ControlsOverlay: View {
                     .position(x: controls.size.width / 2, y: controls.size.height - max(controls.insets.bottom, 8) - 14)
             }
         }
-        .frame(width: controls.size.width, height: controls.size.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .allowsHitTesting(false)
     }
 

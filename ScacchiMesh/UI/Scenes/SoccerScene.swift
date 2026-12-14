@@ -81,7 +81,7 @@ final class SoccerScene: GameScene3D {
         // Tribune piene di gente, inclinate dietro il campo
         let crowd = Self.crowdTexture()
         let stands = SCNPlane(width: 120, height: 30)
-        let sm = Mat.flat(crowd, intensity: 0.75, repeatX: 6, repeatY: 2)
+        let sm = Mat.flat(crowd, intensity: 0.5, repeatX: 6, repeatY: 2)
         sm.isDoubleSided = true
         let sn = add(stands, SCNVector3(0, 6.5, -16), sm)
         sn.eulerAngles.x = -0.55
@@ -167,7 +167,20 @@ final class SoccerScene: GameScene3D {
         for p in pts.dropFirst() { outline.addLine(to: CGPoint(x: CGFloat(wx(p.x)), y: CGFloat(wy(p.y)))) }
         outline.close()
         let glass = SCNShape(path: outline, extrusionDepth: 0.02)
-        _ = add(glass, SCNVector3(0, 0, -Float(D) / 2 + 0.02), Mat.glass(UIColor(8, 12, 30), alpha: 0.62))
+        _ = add(glass, SCNVector3(0, 0, -Float(D) / 2 + 0.02), Mat.glass(UIColor(10, 14, 32), alpha: 0.88))
+        // Sul fondo: luce delle squadre verso le porte, un alone al centro e il nome del gioco
+        func decal(_ img: UIImage, _ w: CGFloat, _ h: CGFloat, _ p: SCNVector3, tint: UIColor? = nil) {
+            let m = Mat.flat(img)
+            m.blendMode = .add
+            m.writesToDepthBuffer = false
+            if let tint { m.multiply.contents = tint }
+            _ = add(SCNPlane(width: w, height: h), p, m)
+        }
+        let bz = -Float(D) / 2 + 0.04
+        decal(Self.fadeTexture(Self.blue, leftToRight: true), 3.2, 6, SCNVector3(-7.4, 3, bz))
+        decal(Self.fadeTexture(Self.orange, leftToRight: false), 3.2, 6, SCNVector3(7.4, 3, bz))
+        decal(Tex.glow, 7, 7, SCNVector3(0, wy(SoccerC.h / 2), bz), tint: UIColor(40, 80, 200))
+        decal(Self.logoTexture(), 7, 1.1, SCNVector3(0, 7.25, bz))
         let z = -Float(D) / 2 + 0.06
         let lineM = Mat.neon(UIColor(170, 210, 255), 0.9)
         _ = add(SCNBox(width: 0.05, height: CGFloat(SoccerC.h / 100), length: 0.02, chamferRadius: 0),
@@ -602,6 +615,17 @@ final class SoccerScene: GameScene3D {
                 }
                 y += 14
             }
+        }
+    }
+
+    static func logoTexture() -> UIImage {
+        Tex.image(1024, 160) { ctx, s in
+            let attrs: [NSAttributedString.Key: Any] = [.font: UIFont.systemFont(ofSize: 120, weight: .black),
+                                                        .foregroundColor: UIColor(120, 170, 255, 0.35)]
+            let str = NSAttributedString(string: "TURBO CALCIO", attributes: attrs)
+            UIGraphicsPushContext(ctx)
+            str.draw(at: CGPoint(x: (s.width - str.size().width) / 2, y: (s.height - str.size().height) / 2))
+            UIGraphicsPopContext()
         }
     }
 
