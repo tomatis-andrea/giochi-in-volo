@@ -72,7 +72,7 @@ final class SceneBox: ObservableObject {
     init(_ game: GameScene3D?) { self.game = game }
 }
 
-/// Vista SceneKit a schermo intero, 4× antialiasing, fino a 120 immagini al secondo.
+/// Vista SceneKit a schermo intero. Il consumo lo decide `GameSCNView.applyPower()`.
 struct SceneHost: UIViewRepresentable {
     let game: GameScene3D
 
@@ -82,16 +82,15 @@ struct SceneHost: UIViewRepresentable {
         v.scene = game.scene
         v.pointOfView = game.camera
         v.delegate = game
-        v.antialiasingMode = .multisampling4X
-        v.preferredFramesPerSecond = 120
         v.backgroundColor = .black
+        v.applyPower()
         v.isUserInteractionEnabled = false
         // Prima prepara materiali e forme in sottofondo (niente scatti al primo disegno), poi compare
         v.alpha = 0
         v.prepare([game.scene]) { _ in
             DispatchQueue.main.async {
-                v.rendersContinuously = true
-                v.isPlaying = true
+                v.ready = true
+                v.applyPower()
                 UIView.animate(withDuration: 0.35) { v.alpha = 1 }
             }
         }
@@ -101,6 +100,7 @@ struct SceneHost: UIViewRepresentable {
     func updateUIView(_ v: SCNView, context: Context) {}
 
     static func dismantleUIView(_ v: SCNView, coordinator: ()) {
+        (v as? GameSCNView)?.ready = false
         v.isPlaying = false
         v.delegate = nil
     }
@@ -109,6 +109,43 @@ struct SceneHost: UIViewRepresentable {
 /// Vista SceneKit che comunica alla scena le proporzioni dello schermo.
 final class GameSCNView: SCNView {
     weak var game: GameScene3D?
+    /// Materiali pronti: si può iniziare a disegnare.
+    var ready = false
+    private var gameBloom: CGFloat?
+
+    override init(frame: CGRect, options: [String: Any]? = nil) {
+        super.init(frame: frame, options: options)
+        let nc = NotificationCenter.default
+        for name in [UIApplication.willResignActiveNotification, UIApplication.didBecomeActiveNotification,
+                     Notification.Name.NSProcessInfoPowerStateDidChange, ProcessInfo.thermalStateDidChangeNotification] {
+            nc.addObserver(self, selector: #selector(powerChanged), name: name, object: nil)
+        }
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    deinit { NotificationCenter.default.removeObserver(self) }
+
+    @objc private func powerChanged() { DispatchQueue.main.async { self.applyPower() } }
+
+    /// Batteria prima di tutto. Le scene arrivano 30 volte al secondo: 60 immagini bastano per un movimento
+    /// fluido. Con il risparmio energetico o il telefono caldo si scende a 30, senza antialiasing né bagliore.
+    /// Con l'app in sottofondo non si disegna niente.
+    func applyPower() {
+        let active = UIApplication.shared.applicationState != .background
+            && UIApplication.shared.applicationState != .inactive
+        let info = ProcessInfo.processInfo
+        let saving = info.isLowPowerModeEnabled || info.thermalState == .serious || info.thermalState == .critical
+        preferredFramesPerSecond = saving ? 30 : 60
+        antialiasingMode = saving ? .none : .multisampling2X
+        if let cam = game?.camera.camera {
+            if gameBloom == nil { gameBloom = cam.bloomIntensity }   // ogni gioco ha il suo bagliore
+            cam.bloomIntensity = saving ? 0 : gameBloom ?? 1
+        }
+        let run = ready && active
+        rendersContinuously = run
+        isPlaying = run
+    }
 
     override func layoutSubviews() {
         super.layoutSubviews()

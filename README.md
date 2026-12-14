@@ -33,7 +33,7 @@ ScacchiMeshTests/   regole, motori, chat, sincronizzazione tra due "telefoni" ne
 
 - **Un gioco = una scheda in `GameKind.info`** (nome, icona, giocatori, regole) più il suo file di regole o motore. I comandi in partita sono uno degli schemi di `GameControls` (`GameKind.controlScheme`): guida, rissa con mira, swipe, dito che guida.
 - **Giochi a turni:** la partita è un elenco di mosse; ogni telefono la ricostruisce rigiocandole (`Snapshot`), quindi basta sincronizzare l'elenco.
-- **Giochi in tempo reale:** il primo seduto fa girare il motore 30 volte al secondo (`RealtimeHost`) e manda le scene; gli altri mandano comandi (joystick, mira, pressioni contate così non se ne perde nessuna). Le scene 3D leggono le ultime due scene da `FrameBuffer` sul thread del disegno e disegnano a 60-120 immagini al secondo il movimento tra l'una e l'altra.
+- **Giochi in tempo reale:** il primo seduto fa girare il motore 30 volte al secondo (`RealtimeHost`) e manda le scene; gli altri mandano comandi (joystick, mira, pressioni contate così non se ne perde nessuna). Le scene 3D leggono le ultime due scene da `FrameBuffer` sul thread del disegno e disegnano a 60 immagini al secondo il movimento tra l'una e l'altra. Per la batteria: con il risparmio energetico o il telefono caldo si scende a 30, senza antialiasing né bagliore, e con l'app in sottofondo non si disegna niente (`GameSCNView.applyPower`).
 - **Effetti sonori** sintetizzati all'avvio in `UI/Scenes/Sound.swift` (nessun file audio).
 - **Anteprima veloce:** un push sul ramo `anteprima` compila solo per il simulatore e fa screenshot delle partite giocate dal computer (`scripts/anteprima-giochi.sh`).
 - **Colori e vibrazioni** si cambiano solo in `UI/Theme.swift`.

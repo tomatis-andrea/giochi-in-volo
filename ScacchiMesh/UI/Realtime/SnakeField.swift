@@ -179,7 +179,8 @@ struct SnakeField: View {
 
     var body: some View {
         ZStack {
-            TimelineView(.animation) { tl in
+            // Come le scene 3D: 60 immagini al secondo, 30 con il risparmio energetico
+            TimelineView(.animation(minimumInterval: ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.0 / 30 : 1.0 / 60)) { tl in
                 Canvas { ctx, size in draw(ctx, size, tl.date) }
             }
             hud
