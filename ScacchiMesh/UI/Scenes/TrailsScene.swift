@@ -298,11 +298,17 @@ private final class BikeNode {
     private let wheelMats: [SCNMaterial]
 
     init(color: UIColor, me: Bool) {
-        flame = FX.system(color.mixed(.white, 0.3), size: 0.35, life: 0.25, speed: 4, rate: 0, spread: 10)
+        flame = FX.system(color.mixed(.white, 0.3), size: 0.45, life: 0.25, speed: 5, rate: 0, spread: 10)
         glow = SCNLight()
         let rim = Mat.neon(color, 2.6)
         wheelMats = [rim]
         root.addChildNode(model)
+        // Più grande del vero: vista da lontano deve leggersi come una moto, non come un puntino
+        model.scale = SCNVector3(1.6, 1.6, 1.6)
+        // Il muso sta sulla testa della scia (è lì che si scontra), il resto della moto dietro
+        let chassis = SCNNode()
+        chassis.position = SCNVector3(-0.45, 0, 0)
+        model.addChildNode(chassis)
         let body = Mat.pbr(UIColor(14, 16, 26), metal: 0.85, rough: 0.2)
         let canopy = Mat.pbr(color.mixed(.black, 0.55), metal: 0.9, rough: 0.08)
 
@@ -312,40 +318,40 @@ private final class BikeNode {
         shell.eulerAngles.z = .pi / 2
         shell.position = SCNVector3(0, 0.24, 0)
         shell.scale = SCNVector3(1, 1, 0.8)
-        model.addChildNode(shell)
+        chassis.addChildNode(shell)
         let top = SCNNode(geometry: SCNCapsule(capRadius: 0.11, height: 0.5))
         top.geometry?.materials = [canopy]
         top.eulerAngles.z = .pi / 2
         top.position = SCNVector3(-0.05, 0.36, 0)
-        model.addChildNode(top)
+        chassis.addChildNode(top)
         let stripe = SCNNode(geometry: SCNBox(width: 1.0, height: 0.03, length: 0.27, chamferRadius: 0.01))
         stripe.geometry?.materials = [Mat.neon(color, 2.2)]
         stripe.position = SCNVector3(0, 0.22, 0)
-        model.addChildNode(stripe)
+        chassis.addChildNode(stripe)
         for x: Float in [-0.42, 0.42] {
             let ring = SCNNode(geometry: SCNTorus(ringRadius: 0.17, pipeRadius: 0.035))
             ring.geometry?.materials = [rim]
             ring.eulerAngles.x = .pi / 2
             ring.position = SCNVector3(x, 0.19, 0)
-            model.addChildNode(ring)
+            chassis.addChildNode(ring)
             let disc = SCNNode(geometry: SCNCylinder(radius: 0.15, height: 0.1))
             disc.geometry?.materials = [body]
             disc.eulerAngles.x = .pi / 2
             disc.position = ring.position
-            model.addChildNode(disc)
+            chassis.addChildNode(disc)
         }
         let tail = SCNNode()
         tail.position = SCNVector3(-0.62, 0.22, 0)
         flame.emittingDirection = SCNVector3(-1, 0, 0)
         tail.addParticleSystem(flame)
-        model.addChildNode(tail)
+        chassis.addChildNode(tail)
 
         // Pozza di luce colorata sotto la moto
         glow.type = .omni
         glow.color = color
-        glow.intensity = 700
+        glow.intensity = 480
         glow.attenuationStartDistance = 0.2
-        glow.attenuationEndDistance = 2.6
+        glow.attenuationEndDistance = 2.2
         let gn = SCNNode()
         gn.light = glow
         gn.position = SCNVector3(0, 0.6, 0)
@@ -353,14 +359,14 @@ private final class BikeNode {
 
         if me {
             let arrow = Tag3D.node("TU", color: color.mixed(.black, 0.35), me: true, height: 0.9)
-            arrow.position = SCNVector3(0, 1.6, 0)
+            arrow.position = SCNVector3(0, 1.9, 0)
             root.addChildNode(arrow)
         }
     }
 
     func boost(_ on: Bool, clock: Float) {
         flame.birthRate = on ? 260 : 0
-        glow.intensity = on ? 1300 : 700
+        glow.intensity = on ? 900 : 480
         wheelMats.forEach { $0.emission.intensity = on ? 4 : 2.6 }
     }
 }

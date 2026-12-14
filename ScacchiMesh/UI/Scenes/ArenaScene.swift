@@ -559,7 +559,7 @@ final class ArenaScene: GameScene3D {
                 smoke.acceleration = SCNVector3(0, 1.4, 0)
                 FX.spawn(smoke, at: p, in: root, life: 2.5)
                 Sound.shared.play(.boom, volume: r > 2 ? 1 : 0.7)
-                FX.flash(UIColor(255, 170, 70), at: p + SCNVector3(0, 1.5, 0), in: root, intensity: 2500, range: 6 + CGFloat(r) * 2)
+                FX.flash(UIColor(255, 170, 70), at: p + SCNVector3(0, 1.2, 0), in: root, intensity: 1100, range: 3.5 + CGFloat(r) * 1.5)
                 groundRing(at: Self.pos(e[2], e[3], 0.06), radius: r, color: UIColor(255, 160, 60))
                 if let s = seat, s < f.b.count {
                     let d = Self.pos(f.b[s][0], f.b[s][1]).distance(to: p)

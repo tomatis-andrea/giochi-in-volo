@@ -7,6 +7,9 @@ struct RootView: View {
     @ObservedObject var mesh: Mesh
     @ObservedObject var chat: ChatStore
     var onChangeName: () -> Void
+    @State private var showMatch = false
+    @State private var matchVisible = false
+    @State private var tries = 0
 
     var body: some View {
         TabView(selection: $model.tab) {
@@ -20,12 +23,39 @@ struct RootView: View {
         }
         .onChange(of: chat.totalUnread) { _, _ in model.updateBadge() }
         // Le partite in tempo reale coprono tutto lo schermo, in orizzontale
-        .fullScreenCover(isPresented: Binding(get: { mesh.isRealtimeRunning }, set: { _ in })) {
+        .fullScreenCover(isPresented: $showMatch, onDismiss: {
+            if mesh.isRealtimeRunning { presentMatch() }
+        }) {
             RealtimeMatchView(mesh: mesh)
+                .onAppear { matchVisible = true; tries = 0 }
+                .onDisappear { matchVisible = false }
         }
+        .onAppear { if mesh.isRealtimeRunning { presentMatch() } }
         .onChange(of: mesh.isRealtimeRunning) { _, running in
-            Orientation.lock(running ? .landscape : .portrait)
-            if running { model.tab = .games }
+            if running {
+                model.tab = .games
+                tries = 0
+                presentMatch()
+            } else {
+                showMatch = false
+            }
+        }
+    }
+
+    /// Apre la partita a schermo intero. All'avvio dell'app la finestra può non essere ancora pronta
+    /// e iOS scarta la richiesta senza dire niente: se dopo un attimo la partita non si vede, si riprova.
+    private func presentMatch() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            guard mesh.isRealtimeRunning, !matchVisible, tries < 6 else { return }
+            tries += 1
+            if showMatch {
+                // Richiesta scartata: si chiude e si riapre
+                showMatch = false
+                presentMatch()
+                return
+            }
+            showMatch = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { presentMatch() }
         }
     }
 }

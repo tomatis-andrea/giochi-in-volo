@@ -21,6 +21,9 @@ class GameScene3D: NSObject, SCNSceneRendererDelegate {
         super.init()
         let cam = SCNCamera()
         cam.wantsHDR = true
+        // Esposizione fissa: quella automatica scuriva le scene chiare (il bianco delle scritte diventava grigio)
+        // e cambiava luce da sola a ogni esplosione
+        cam.wantsExposureAdaptation = false
         cam.bloomIntensity = 1.1
         cam.bloomThreshold = 0.85
         cam.bloomBlurRadius = 14
