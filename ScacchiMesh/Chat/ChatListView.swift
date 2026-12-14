@@ -19,7 +19,7 @@ struct ChatHomeView: View {
                 }
                 Section {
                     ForEach(chat.conversations) { c in
-                        NavigationLink(value: c.id) { ConversationRow(chat: chat, conv: c) }
+                        NavigationLink(value: c.id) { ConversationRow(chat: chat, conv: c, call: model.call) }
                     }
                 }
             }
@@ -79,6 +79,7 @@ struct ChatHomeView: View {
 struct ConversationRow: View {
     @ObservedObject var chat: ChatStore
     let conv: Conversation
+    var call: CallManager? = nil
 
     var body: some View {
         HStack(spacing: 12) {
@@ -86,6 +87,7 @@ struct ConversationRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 HStack {
                     Text(conv.title).font(.headline).lineLimit(1)
+                    if let call { CallActiveBadge(call: call, convId: conv.id) }
                     Spacer()
                     if let last = conv.last {
                         Text(shortTime(last.date)).font(.caption).foregroundStyle(conv.unread > 0 ? Color.green : .secondary)

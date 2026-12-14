@@ -23,6 +23,7 @@ struct ChatThreadView: View {
     var body: some View {
         let messages = chat.thread(convId)
         VStack(spacing: 0) {
+            if let call = model.call { CallJoinBanner(call: call, convId: convId) }
             ScrollViewReader { proxy in
                 ScrollView {
                     LazyVStack(spacing: 4) {
@@ -69,6 +70,9 @@ struct ChatThreadView: View {
                     }
                 }
                 .buttonStyle(.plain)
+            }
+            ToolbarItem(placement: .topBarTrailing) {
+                if let call = model.call { CallButton(call: call, convId: convId) }
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
@@ -118,6 +122,11 @@ struct ChatThreadView: View {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Per mandare messaggi vocali consenti il microfono in Impostazioni → Giochi in volo.")
+        }
+        .alert("Sei in chiamata", isPresented: $recorder.busyInCall) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Il microfono serve alla chiamata: il vocale lo registri quando esci.")
         }
     }
 

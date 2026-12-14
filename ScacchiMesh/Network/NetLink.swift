@@ -14,6 +14,7 @@ final class NetLink {
         var state: GameState?
         var rt: RTPacket?
         var chat: ChatPacket?
+        var call: CallPacket?
     }
 
     private final class Peer {
@@ -27,6 +28,7 @@ final class NetLink {
     var onState: ((GameState) -> Void)?
     var onRT: ((RTPacket) -> Void)?
     var onChat: ((ChatPacket) -> Void)?
+    var onCall: ((CallPacket) -> Void)?
     var onPeersChanged: (([String]) -> Void)?
     private var latest: GameState?   // ultimo stato, letto e scritto solo sulla coda
 
@@ -200,6 +202,7 @@ final class NetLink {
                 if let s = w.state { self.onState?(s) }
                 if let rt = w.rt { self.onRT?(rt) }
                 if let c = w.chat { self.onChat?(c) }
+                if let c = w.call { self.onCall?(c) }
             }
             if done || error != nil {
                 self.peers[key] = nil
@@ -230,6 +233,14 @@ final class NetLink {
         queue.async {
             for peer in self.peers.values where peer.connection.state == .ready {
                 self.send(Wire(chat: p), on: peer.connection)
+            }
+        }
+    }
+
+    func sendCall(_ p: CallPacket) {
+        queue.async {
+            for peer in self.peers.values where peer.connection.state == .ready {
+                self.send(Wire(call: p), on: peer.connection)
             }
         }
     }

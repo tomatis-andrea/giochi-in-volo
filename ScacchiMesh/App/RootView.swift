@@ -22,11 +22,18 @@ struct RootView: View {
                 .tag(AppModel.Tab.games)
         }
         .onChange(of: chat.totalUnread) { _, _ in model.updateBadge() }
+        // Chiamata: barra in alto su tutte le schermate e avviso quando qualcuno ne comincia una
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if let call = model.call { CallBar(call: call, chat: chat) }
+        }
+        .overlay(alignment: .top) {
+            if let call = model.call { CallOverlay(call: call, chat: chat) }
+        }
         // Le partite in tempo reale coprono tutto lo schermo, in orizzontale
         .fullScreenCover(isPresented: $showMatch, onDismiss: {
             if mesh.isRealtimeRunning { presentMatch() }
         }) {
-            RealtimeMatchView(mesh: mesh)
+            RealtimeMatchView(mesh: mesh, call: model.call)
                 .onAppear { matchVisible = true; tries = 0 }
                 .onDisappear { matchVisible = false }
         }

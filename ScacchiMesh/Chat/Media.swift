@@ -23,6 +23,7 @@ final class AudioRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
     @Published private(set) var elapsed: TimeInterval = 0
     @Published private(set) var level: Float = 0
     @Published var denied = false
+    @Published var busyInCall = false
 
     static let maxDuration: TimeInterval = 120
     private var recorder: AVAudioRecorder?
@@ -31,6 +32,8 @@ final class AudioRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
     var onAutoStop: ((Data, TimeInterval) -> Void)?
 
     func start() {
+        // Il microfono è già della chiamata
+        if CallManager.busy { busyInCall = true; return }
         AVAudioApplication.requestRecordPermission { ok in
             DispatchQueue.main.async {
                 if ok { self.begin() } else { self.denied = true }
@@ -73,7 +76,7 @@ final class AudioRecorder: NSObject, ObservableObject, AVAudioRecorderDelegate {
         recorder?.stop()
         recorder = nil
         isRecording = false
-        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        if !CallManager.busy { try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation) }
         guard keep, duration >= 0.6, let data = try? Data(contentsOf: url) else { return nil }
         return (data, duration)
     }
@@ -99,8 +102,11 @@ final class AudioPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func toggle(_ id: String, data: Data) {
         if playingId == id { stop(); return }
         stop()
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
-        try? AVAudioSession.sharedInstance().setActive(true)
+        // In chiamata il vocale si sente insieme alle voci, senza cambiare la sessione
+        if !CallManager.busy {
+            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio)
+            try? AVAudioSession.sharedInstance().setActive(true)
+        }
         guard let p = try? AVAudioPlayer(data: data) else { return }
         p.delegate = self
         p.play()

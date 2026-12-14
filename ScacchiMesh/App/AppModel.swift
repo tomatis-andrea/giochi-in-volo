@@ -12,6 +12,7 @@ final class AppModel: NSObject, ObservableObject, UNUserNotificationCenterDelega
 
     @Published private(set) var mesh: Mesh?
     @Published private(set) var chat: ChatStore?
+    @Published private(set) var call: CallManager?
     @Published var tab: Tab = .chat
     @Published var openChatRequest: String? = nil
     var isActive = true
@@ -43,6 +44,7 @@ final class AppModel: NSObject, ObservableObject, UNUserNotificationCenterDelega
 
     func setup(name: String, room: String) {
         if mesh?.myName == name && mesh?.room == room { return }
+        call?.leave()
         mesh?.stop()
         let store = demo ? ChatStore(myId: deviceId, myName: name, fileURL: nil) : ChatStore(myId: deviceId, myName: name)
         let m = screenshotMode ? Mesh(name: name, room: room, transports: [.multipeer, .network]) : Mesh(name: name, room: room)
@@ -54,8 +56,22 @@ final class AppModel: NSObject, ObservableObject, UNUserNotificationCenterDelega
         m.onChat = { [weak store] p in store?.handle(p) }
         m.onPeerUp = { [weak store] in store?.broadcastSummary() }
         store.onIncoming = { [weak self] msg, conv in self?.notify(msg, conv) }
+        let c = CallManager(myId: deviceId, myName: name)
+        c.core.transmit = { [weak m] p in m?.sendCall(p) }
+        m.onCall = { [weak c] p in c?.core.receive(p) }
+        let me = deviceId
+        c.canJoin = { [weak store] conv in
+            conv == ChatStore.everyone || store?.conversation(conv)?.members[me] != nil
+        }
         chat = store
         mesh = m
+        call = c
+        // Screenshot automatici: -giochi.call <conversazione> [-giochi.callJoined YES] [-giochi.callSheet YES]
+        let d = UserDefaults.standard
+        if screenshotMode, let conv = d.string(forKey: "giochi.call") {
+            c.showDemo(conv: conv, others: [("demo-luca", "Luca"), ("demo-giulia", "Giulia"), ("demo-marco", "Marco")],
+                       joined: d.bool(forKey: "giochi.callJoined"), sheet: d.bool(forKey: "giochi.callSheet"))
+        }
         if !screenshotMode { requestNotifications() }
     }
 

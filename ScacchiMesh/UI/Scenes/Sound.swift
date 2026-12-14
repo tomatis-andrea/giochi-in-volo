@@ -22,9 +22,12 @@ final class Sound {
     func start() {
         queue.async { [self] in
             guard !running else { return }
-            let session = AVAudioSession.sharedInstance()
-            try? session.setCategory(.ambient, options: [.mixWithOthers])
-            try? session.setActive(true)
+            // In chiamata la sessione è quella della voce (microfono e cancellazione dell'eco): non si tocca
+            if !CallManager.busy {
+                let session = AVAudioSession.sharedInstance()
+                try? session.setCategory(.ambient, options: [.mixWithOthers])
+                try? session.setActive(true)
+            }
             if players.isEmpty {
                 for _ in 0..<10 {
                     let p = AVAudioPlayerNode()
@@ -41,6 +44,21 @@ final class Sound {
                 running = true
             } catch {
                 running = false
+            }
+        }
+    }
+
+    /// Una chiamata è cominciata o finita: la sessione audio è cambiata e il motore va rimesso in moto.
+    func audioSessionChanged() {
+        queue.async { [self] in
+            guard running else { return }
+            if !CallManager.busy {
+                try? AVAudioSession.sharedInstance().setCategory(.ambient, options: [.mixWithOthers])
+                try? AVAudioSession.sharedInstance().setActive(true)
+            }
+            if !engine.isRunning {
+                try? engine.start()
+                players.forEach { $0.play() }
             }
         }
     }

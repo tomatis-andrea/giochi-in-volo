@@ -1,5 +1,7 @@
 # Cosa riprendere nell'anteprima (letto da anteprima.sh). Il computer guida tutti i posti.
 AUTO="-giochi.tab games -giochi.autopilot YES"
+DEMO="-giochi.demo YES"
+CALL="-giochi.call demo-gruppo"
 
 # serie nome stato "secondi..." : un avvio, più screenshot a tempi diversi (secondi dall'avvio)
 serie() {
@@ -9,7 +11,15 @@ serie() {
   stop
 }
 
-serie calcio '{"gameId":"p1","rev":5,"kind":"soccer","players":["Andrea","Luca","Marco"],"moves":["start"]}' "14 20 26 34"
-serie arena '{"gameId":"p2","rev":5,"kind":"arena","players":["Andrea"],"moves":["start"]}' "14 20 27 36"
-serie scie '{"gameId":"p3","rev":5,"kind":"trails","players":["Andrea"],"moves":["start"]}' "14 19 24 30"
-serie serpentoni '{"gameId":"p4","rev":5,"kind":"snake","players":["Andrea"],"moves":["start"]}' "12 20"
+# Chiamata di gruppo (finta, senza audio): avviso, barra in alto, foglio con i presenti, microfono nelle partite
+shot chiamata-1-elenco 7 $DEMO $CALL
+shot chiamata-2-avviso-gruppo 7 $DEMO $CALL -giochi.open demo-gruppo
+shot chiamata-3-dentro 7 $DEMO $CALL -giochi.callJoined YES -giochi.open demo-gruppo
+shot chiamata-4-foglio 8 $DEMO $CALL -giochi.callJoined YES -giochi.callSheet YES
+shot chiamata-5-elenco-dentro 7 $DEMO $CALL -giochi.callJoined YES
+state '{"gameId":"c1","rev":5,"kind":"arena","players":["Andrea"],"moves":["start"]}'
+shot chiamata-6-partita 16 $AUTO -giochi.call all -giochi.callJoined YES
+xcrun simctl ui "$SIM" appearance dark
+shot chiamata-7-dentro-scuro 7 $DEMO $CALL -giochi.callJoined YES -giochi.open demo-gruppo
+shot chiamata-8-foglio-scuro 8 $DEMO $CALL -giochi.callJoined YES -giochi.callSheet YES
+xcrun simctl ui "$SIM" appearance light

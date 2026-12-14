@@ -24,9 +24,9 @@ targets:
         UIRequiresFullScreen: true
         NSLocalNetworkUsageDescription: Serve per giocare e chattare con gli amici vicini, anche senza internet.
         NSBluetoothAlwaysUsageDescription: Serve per ricevere i messaggi degli amici vicini anche con l'app chiusa in background.
-        NSMicrophoneUsageDescription: Serve per registrare i messaggi vocali.
+        NSMicrophoneUsageDescription: Serve per i messaggi vocali e per parlare nelle chiamate di gruppo.
         NSCameraUsageDescription: Serve per scattare foto da mandare in chat.
-        UIBackgroundModes: [bluetooth-central, bluetooth-peripheral]
+        UIBackgroundModes: [audio, bluetooth-central, bluetooth-peripheral]
         NSBonjourServices: [_scacchi-mesh._tcp, _scacchi-mesh._udp, _scacchi-net._tcp]
     settings:
       base:

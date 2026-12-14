@@ -14,9 +14,11 @@ struct RealtimeMatchView: View {
     private let kind: GameKind
     private let seat: Int?
     private let names: [String]
+    private let call: CallManager?
     private let ticker = Timer.publish(every: 1.0 / 30, on: .main, in: .common).autoconnect()
 
-    init(mesh: Mesh) {
+    init(mesh: Mesh, call: CallManager? = nil) {
+        self.call = call
         let kind = mesh.state.kind
         _mesh = ObservedObject(wrappedValue: mesh)
         let controls = GameControls(scheme: kind.controlScheme)
@@ -110,6 +112,7 @@ struct RealtimeMatchView: View {
                         .frame(width: 48, height: 48)
                         .contentShape(Rectangle())
                 }
+                if let call { CallMicButton(call: call) }
                 Spacer()
             }
             Spacer()

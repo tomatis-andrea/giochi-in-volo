@@ -8,6 +8,7 @@ struct Packet: Codable {
     var rt: RTPacket?
     var chat: ChatPacket? = nil
     var room: String? = nil     // serve sul Bluetooth, dove non c'è il filtro per stanza
+    var call: CallPacket? = nil  // chiamata di gruppo: «ci sono» e voce
 }
 
 final class Mesh: NSObject, ObservableObject {
@@ -36,6 +37,8 @@ final class Mesh: NSObject, ObservableObject {
 
     // Chat: li collega la schermata principale a ChatStore.
     var onChat: ((ChatPacket) -> Void)?
+    /// Chiamate: arriva dal thread della rete (la voce non aspetta il thread principale).
+    var onCall: ((CallPacket) -> Void)?
     var onPeerUp: (() -> Void)?
     private var syncTimer: Timer?
     private let saveKey: String?
@@ -85,6 +88,7 @@ final class Mesh: NSObject, ObservableObject {
         net.onState = { [weak self] s in self?.receive(s) }
         net.onRT = { [weak self] p in self?.receiveRT(p) }
         net.onChat = { [weak self] p in self?.receiveChat(p) }
+        net.onCall = { [weak self] p in self?.onCall?(p) }
         ble.onPacket = { [weak self] data in self?.receiveBLE(data) }
         ble.onLinkUp = { [weak self] in
             DispatchQueue.main.async {
@@ -194,6 +198,18 @@ final class Mesh: NSObject, ObservableObject {
         guard let packet = try? JSONDecoder().decode(Packet.self, from: data), packet.room == room else { return }
         if let s = packet.state { receive(s) }
         if let c = packet.chat { receiveChat(c) }
+    }
+
+    // MARK: - Chiamate
+
+    /// Voce e «ci sono» delle chiamate. Solo Wi-Fi tra telefoni: il Bluetooth è troppo lento per la voce.
+    /// La voce viaggia senza conferme (un pezzo perso è meglio di un pezzo in ritardo).
+    func sendCall(_ p: CallPacket) {
+        if transports.contains(.multipeer), !session.connectedPeers.isEmpty,
+           let data = try? JSONEncoder().encode(Packet(state: nil, rt: nil, call: p)) {
+            try? session.send(data, toPeers: session.connectedPeers, with: p.audio == nil ? .reliable : .unreliable)
+        }
+        if transports.contains(.network) { net.sendCall(p) }
     }
 
     private func receiveChat(_ p: ChatPacket) {
@@ -374,6 +390,7 @@ final class Mesh: NSObject, ObservableObject {
         if let s = packet.state { receive(s) }
         if let rt = packet.rt { receiveRT(rt) }
         if let c = packet.chat { receiveChat(c) }
+        if let c = packet.call { onCall?(c) }
     }
 
     private func receive(_ incoming: GameState) {
